@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, NavLink, useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { CHANNELS } from '../api/catalog';
 
 export default function NavBar() {
@@ -7,6 +7,28 @@ export default function NavBar() {
   const [q, setQ] = useState(params.get('q') ?? '');
   const [scrolled, setScrolled] = useState(false);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+
+  // Browse menu: opens on hover or click; closes after a short grace period so moving the mouse
+  // from the button into the list (or briefly off it) doesn't snap it shut.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>();
+  const openMenu = () => {
+    clearTimeout(closeTimer.current);
+    setMenuOpen(true);
+  };
+  const closeMenuSoon = () => {
+    clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => setMenuOpen(false), 250);
+  };
+  useEffect(() => setMenuOpen(false), [pathname]);
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20);
@@ -30,13 +52,25 @@ export default function NavBar() {
       <Link to="/" className="logo">MATINEE</Link>
       <nav>
         <NavLink to="/" end>Home</NavLink>
-        <div className="dropdown">
-          <span>Browse ▾</span>
-          <div className="dropdown-menu">
-            {CHANNELS.map((c) => (
-              <Link key={c.slug} to={`/browse/${c.slug}`}>{c.title}</Link>
-            ))}
-          </div>
+        <div className={`dropdown ${menuOpen ? 'open' : ''}`} onMouseEnter={openMenu} onMouseLeave={closeMenuSoon}>
+          <button
+            type="button"
+            className={`dropdown-trigger ${pathname.startsWith('/browse/') ? 'active' : ''}`}
+            aria-haspopup="true"
+            aria-expanded={menuOpen}
+            onClick={() => (menuOpen ? setMenuOpen(false) : openMenu())}
+          >
+            Browse ▾
+          </button>
+          {menuOpen && (
+            <div className="dropdown-menu" role="menu">
+              {CHANNELS.map((c) => (
+                <Link key={c.slug} role="menuitem" to={`/browse/${c.slug}`} onClick={() => setMenuOpen(false)}>
+                  {c.title}
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
         <NavLink to="/my-list">My List</NavLink>
       </nav>

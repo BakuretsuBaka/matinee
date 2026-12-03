@@ -23,16 +23,19 @@ button, select, input { font: inherit; color: inherit; }
 }
 .mac .navbar { padding-left: max(var(--gutter), 84px); } /* room for traffic lights */
 .navbar.solid { background: rgba(11,11,15,.96); }
-.navbar a, .navbar input, .navbar .dropdown { -webkit-app-region: no-drag; }
+.navbar a, .navbar input, .navbar button, .navbar .dropdown, .navbar .dropdown * { -webkit-app-region: no-drag; }
 .logo { font-weight: 900; letter-spacing: .18em; color: var(--accent); font-size: 20px; }
 .navbar nav { display: flex; gap: 20px; font-size: 14px; color: var(--muted); }
-.navbar nav a.active, .navbar nav a:hover, .dropdown:hover > span { color: var(--fg); }
-.dropdown { position: relative; cursor: default; }
+.navbar nav a.active, .navbar nav a:hover, .dropdown-trigger:hover, .dropdown.open .dropdown-trigger, .dropdown-trigger.active { color: var(--fg); }
+.dropdown { position: relative; }
+.dropdown-trigger { background: none; border: 0; padding: 8px 0; margin: -8px 0; color: inherit; cursor: pointer; }
 .dropdown-menu {
-  display: none; position: absolute; top: 100%; left: -16px; padding: 10px 0; min-width: 240px;
+  position: absolute; top: calc(100% + 8px); left: -16px; padding: 10px 0; min-width: 240px; z-index: 70;
   background: rgba(15,15,20,.97); border: 1px solid #2a2a33; border-radius: var(--radius);
+  box-shadow: 0 16px 40px rgba(0,0,0,.5);
 }
-.dropdown:hover .dropdown-menu { display: block; }
+/* invisible bridge over the gap between the button and the list, so the mouse never "leaves" */
+.dropdown-menu::before { content: ''; position: absolute; left: 0; right: 0; top: -14px; height: 14px; }
 .dropdown-menu a { display: block; padding: 7px 18px; color: var(--muted); }
 .dropdown-menu a:hover { color: var(--fg); background: #22222b; }
 .search {
