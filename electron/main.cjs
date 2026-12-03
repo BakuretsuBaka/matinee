@@ -3,8 +3,12 @@
 const { app, BrowserWindow, ipcMain, net, shell } = require('electron');
 const path = require('node:path');
 const { initUpdater } = require('./updater.cjs');
+const { initDownloads, shutdownDownloads } = require('./downloads.cjs'); // also registers matinee-media://
 
 const ALLOWED_HOSTS = /(^|\.)archive\.org$/;
+
+// Test hooks: a throwaway profile folder, and pretending archive.org is unreachable.
+if (process.env.MATINEE_USER_DATA) app.setPath('userData', process.env.MATINEE_USER_DATA);
 
 function assertAllowed(url) {
   const u = new URL(url);
@@ -15,6 +19,7 @@ function assertAllowed(url) {
 
 async function fetchArchive(url, as) {
   assertAllowed(url);
+  if (process.env.MATINEE_SIMULATE_OFFLINE) throw new Error('net::ERR_INTERNET_DISCONNECTED (simulated)');
   const res = await net.fetch(url, { headers: { Accept: as === 'json' ? 'application/json' : '*/*' } });
   if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
   return as === 'json' ? res.json() : res.text();
@@ -106,6 +111,11 @@ function createWindow() {
   if (shot) {
     win.webContents.on('console-message', (_e, level, msg) => level >= 2 && console.log('[renderer]', msg));
     setTimeout(async () => {
+      // MATINEE_PREPARE runs before the capture (e.g. scroll something into view); MATINEE_EVAL runs after.
+      if (process.env.MATINEE_PREPARE) {
+        await win.webContents.executeJavaScript(process.env.MATINEE_PREPARE);
+        await new Promise((r) => setTimeout(r, 500));
+      }
       const img = await win.webContents.capturePage();
       require('node:fs').writeFileSync(shot, img.toPNG());
       if (process.env.MATINEE_EVAL) console.log('[eval]', await win.webContents.executeJavaScript(process.env.MATINEE_EVAL));
@@ -116,8 +126,18 @@ function createWindow() {
 
 app.whenReady().then(() => {
   initUpdater();
+  initDownloads();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+});
+
+// Let torrents close cleanly and flush download state before quitting.
+let shuttingDown = false;
+app.on('before-quit', (e) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  e.preventDefault();
+  Promise.race([shutdownDownloads(), new Promise((r) => setTimeout(r, 3000))]).finally(() => app.quit());
 });
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

@@ -1,14 +1,38 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { getItem, subtitleBlobUrl } from '../api/archive';
+import { getItem, subtitleBlobUrl, vttBlobUrl, type ItemDetails } from '../api/archive';
+import { downloadKey, localVideoUrl, useDownloadMap, useDownloads } from '../api/downloads';
 import { useAsync } from '../hooks';
 import { library } from '../store/library';
+
+/** Item details from archive.org, or, when offline, rebuilt from this item's finished downloads. */
+async function loadItem(id: string): Promise<ItemDetails> {
+  try {
+    return await getItem(id);
+  } catch (e) {
+    const state = await window.native?.downloads?.list().catch(() => undefined);
+    const recs = state?.records.filter((r) => r.identifier === id && r.status === 'done') ?? [];
+    if (!recs.length) throw e;
+    return {
+      identifier: id,
+      title: recs[0].itemTitle,
+      year: recs[0].year,
+      subjects: [],
+      collections: [],
+      videos: recs
+        .sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true }))
+        .map((r) => ({ file: r.file, url: localVideoUrl(r.key), title: r.title, durationSec: r.durationSec, subtitles: [] })),
+    };
+  }
+}
 
 export default function WatchPage() {
   const { id = '' } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { data: item, error } = useAsync(() => getItem(id), [id]);
+  const { data: item, error } = useAsync(() => loadItem(id), [id]);
+  const downloads = useDownloadMap();
+  const downloadsLoaded = !!useDownloads() || !window.native?.downloads; // pick the source only once we know
   const videoRef = useRef<HTMLVideoElement>(null);
   const [chrome, setChrome] = useState(true);
   const [subs, setSubs] = useState<{ label: string; src: string; lang?: string }[]>([]);
@@ -17,17 +41,24 @@ export default function WatchPage() {
   const index = Math.max(0, item?.videos.findIndex((v) => v.file === params.get('f')) ?? 0);
   const video = item?.videos[index];
   const next = item?.videos[index + 1];
+  // Play the downloaded copy when there is one (works offline, no buffering).
+  const local = video ? downloads.get(downloadKey(id, video.file)) : undefined;
+  const localDone = local?.status === 'done' ? local : undefined;
+  const src = video && downloadsLoaded ? (localDone ? localVideoUrl(localDone.key) : video.url) : undefined;
 
   // Load subtitles (converted to WebVTT blobs).
   useEffect(() => {
-    if (!video?.subtitles.length) return setSubs([]);
+    const tracks = localDone
+      ? localDone.subtitles.map((s, i) => ({ label: s.label, lang: s.lang, load: () => window.native!.downloads.readSubtitle(localDone.key, i).then(vttBlobUrl) }))
+      : (video?.subtitles ?? []).map((s) => ({ label: s.label, lang: s.lang, load: () => subtitleBlobUrl(s.url) }));
+    if (!tracks.length) return setSubs([]);
     let alive = true;
     const urls: string[] = [];
     Promise.all(
-      video.subtitles.map(async (s) => {
-        const src = await subtitleBlobUrl(s.url);
+      tracks.map(async (t) => {
+        const src = await t.load();
         urls.push(src);
-        return { label: s.label, lang: s.lang, src };
+        return { label: t.label, lang: t.lang, src };
       }),
     )
       .then((t) => alive && setSubs(t))
@@ -36,7 +67,8 @@ export default function WatchPage() {
       alive = false;
       urls.forEach(URL.revokeObjectURL);
     };
-  }, [video]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [video, localDone?.key]);
 
   // Resume + periodic progress saving.
   useEffect(() => {
@@ -70,7 +102,7 @@ export default function WatchPage() {
       el.removeEventListener('ended', onEnded);
       el.removeEventListener('error', onError);
     };
-  }, [item, video, next, id, navigate]);
+  }, [item, video, next, id, navigate, src]);
 
   // Auto-hide the overlay after the mouse stops moving.
   useEffect(() => {
@@ -110,8 +142,8 @@ export default function WatchPage() {
 
   return (
     <div className={`player ${chrome ? '' : 'idle'}`}>
-      {video && (
-        <video ref={videoRef} key={video.url} src={video.url} controls autoPlay preload="auto">
+      {video && src && (
+        <video ref={videoRef} key={src} src={src} controls autoPlay preload="auto">
           {subs.map((s) => <track key={s.src} kind="subtitles" src={s.src} label={s.label} srcLang={s.lang} />)}
         </video>
       )}

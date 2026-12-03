@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { CHANNELS } from '../api/catalog';
+import { useDownloads } from '../api/downloads';
 
 export default function NavBar() {
   const [params] = useSearchParams();
@@ -8,6 +9,8 @@ export default function NavBar() {
   const [scrolled, setScrolled] = useState(false);
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const downloads = useDownloads();
+  const activeDownloads = downloads?.records.filter((r) => r.status === 'downloading' || r.status === 'queued').length ?? 0;
 
   // Browse menu: opens on hover or click; closes after a short grace period so moving the mouse
   // from the button into the list (or briefly off it) doesn't snap it shut.
@@ -73,6 +76,11 @@ export default function NavBar() {
           )}
         </div>
         <NavLink to="/my-list">My List</NavLink>
+        {window.native?.downloads && (
+          <NavLink to="/downloads">
+            Downloads{activeDownloads > 0 && <span className="nav-badge">{activeDownloads}</span>}
+          </NavLink>
+        )}
       </nav>
       <input
         className="search"

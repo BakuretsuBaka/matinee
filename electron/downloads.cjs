@@ -1,0 +1,605 @@
+// Offline downloads, with optional BitTorrent via the .torrent archive.org publishes for each item.
+//
+//  - Direct (HTTP) downloads stream to "<file>.part" and resume with Range requests.
+//  - BitTorrent uses archive.org's "<id>_archive.torrent", which lists archive.org's own servers as web
+//    seeds, so it works even with no other peers. Only the wanted file is selected.
+//  - Torrent mode (Settings): off | fallback (direct first, torrent if that fails) | prefer (torrent first).
+//  - "Seed downloaded files": keeps finished downloads shared over BitTorrent while the app runs.
+//  - Finished files play through the matinee-media:// protocol (with Range support for seeking).
+//
+// Files live in <download folder>/<identifier>/<file>. State is kept in userData/downloads.json.
+const { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } = require('electron');
+const fs = require('node:fs');
+const Module = require('node:module');
+const path = require('node:path');
+const { Readable } = require('node:stream');
+
+const IA = 'https://archive.org';
+const MAX_ACTIVE = 2;
+const STALL_MS = 90_000; // torrent with no progress for this long counts as failed (lets "prefer" fall back)
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'matinee-media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
+]);
+
+// ---------- Persistence ----------
+
+const userFile = (name) => path.join(app.getPath('userData'), name);
+const readJson = (file, fallback) => {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return fallback;
+  }
+};
+const writeJson = (file, data) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(data, null, 1));
+  fs.renameSync(`${file}.tmp`, file);
+};
+
+/** @type {{downloadDir: string, torrentMode: 'off'|'fallback'|'prefer', seed: boolean}} */
+let settings;
+/** @type {Record<string, any>} key "<identifier>/<file>" → download record */
+let index = {};
+
+function loadState() {
+  settings = {
+    downloadDir: path.join(app.getPath('videos'), 'Matinee'),
+    torrentMode: 'off',
+    seed: false,
+    ...readJson(userFile('downloads-settings.json'), {}),
+  };
+  index = readJson(userFile('downloads.json'), {});
+  for (const rec of Object.values(index)) {
+    delete rec.speed;
+    if (rec.status === 'downloading') rec.status = 'queued'; // interrupted by quit: resume
+  }
+}
+
+let saveTimer;
+function saveIndex(now = false) {
+  clearTimeout(saveTimer);
+  if (now) return writeJson(userFile('downloads.json'), index);
+  saveTimer = setTimeout(() => writeJson(userFile('downloads.json'), index), 1000);
+}
+
+// ---------- Paths ----------
+
+const SAFE_ID = /^[A-Za-z0-9._-]+$/;
+function safeRel(rel) {
+  const norm = path.posix.normalize(String(rel).replace(/\\/g, '/'));
+  if (!norm || norm.startsWith('..') || path.posix.isAbsolute(norm) || norm.includes('/../')) throw new Error('Bad file path');
+  return norm;
+}
+const absPath = (rec, rel = rec.file) => {
+  const root = path.resolve(rec.root, rec.identifier);
+  const p = path.resolve(root, ...safeRel(rel).split('/'));
+  if (!p.startsWith(root + path.sep)) throw new Error('Path escapes download folder');
+  return p;
+};
+
+// ---------- Change notifications ----------
+
+let emitTimer;
+function emit() {
+  if (emitTimer) return;
+  emitTimer = setTimeout(() => {
+    emitTimer = undefined;
+    const snapshot = listState();
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('downloads:changed', snapshot);
+  }, 300);
+}
+
+function listState() {
+  return {
+    records: Object.values(index).sort((a, b) => b.addedAt - a.addedAt),
+    settings,
+    seeding: seedingStats(),
+  };
+}
+
+// ---------- Queue ----------
+
+const active = new Map(); // key → AbortController
+
+function pump() {
+  for (const rec of Object.values(index).sort((a, b) => a.addedAt - b.addedAt)) {
+    if (active.size >= MAX_ACTIVE) break;
+    if (rec.status === 'queued' && !active.has(rec.key)) run(rec);
+  }
+}
+
+async function run(rec) {
+  const ctrl = new AbortController();
+  active.set(rec.key, ctrl);
+  rec.status = 'downloading';
+  delete rec.error;
+  emit();
+  const order = settings.torrentMode === 'prefer' ? ['torrent', 'http'] : settings.torrentMode === 'fallback' ? ['http', 'torrent'] : ['http'];
+  let lastErr;
+  try {
+    for (const method of order) {
+      if (ctrl.signal.aborted) return;
+      rec.method = method;
+      emit();
+      try {
+        if (method === 'http') await httpDownload(rec, ctrl.signal);
+        else await torrentDownload(rec, ctrl.signal);
+        if (ctrl.signal.aborted) return; // paused or removed mid-download
+        await finish(rec);
+        return;
+      } catch (e) {
+        if (ctrl.signal.aborted) return;
+        lastErr = e;
+        console.warn(`[downloads] ${method} failed for ${rec.key}:`, e.message);
+      }
+    }
+    rec.status = 'error';
+    rec.error = lastErr?.message ?? 'Download failed';
+  } finally {
+    active.delete(rec.key);
+    delete rec.speed;
+    saveIndex(true);
+    emit();
+    pump();
+  }
+}
+
+/** Tracks bytes/second for the UI. */
+function speedMeter(rec) {
+  let lastBytes = rec.received ?? 0;
+  let lastTime = Date.now();
+  return () => {
+    const now = Date.now();
+    if (now - lastTime >= 1000) {
+      rec.speed = Math.max(0, Math.round(((rec.received - lastBytes) * 1000) / (now - lastTime)));
+      lastBytes = rec.received;
+      lastTime = now;
+    }
+  };
+}
+
+// ---------- Direct (HTTP) ----------
+
+async function httpDownload(rec, signal) {
+  const dest = absPath(rec);
+  const part = `${dest}.part`;
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  let start = fs.existsSync(part) ? fs.statSync(part).size : 0;
+  const res = await net.fetch(`${IA}/download/${encodeURIComponent(rec.identifier)}/${rec.file.split('/').map(encodeURIComponent).join('/')}`, {
+    headers: start ? { Range: `bytes=${start}-` } : {},
+    signal,
+  });
+  if (res.status === 416 && start) {
+    // Already have everything.
+    fs.renameSync(part, dest);
+    return;
+  }
+  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+  if (res.status === 200) start = 0; // server ignored the Range header: start over
+  const length = Number(res.headers.get('content-length')) || 0;
+  if (length) rec.sizeBytes = start + length;
+  rec.received = start;
+  const out = fs.createWriteStream(part, { flags: start ? 'a' : 'w' });
+  const tick = speedMeter(rec);
+  try {
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!out.write(Buffer.from(value))) await new Promise((r) => out.once('drain', r));
+      rec.received += value.length;
+      tick();
+      emit();
+      saveIndex();
+    }
+  } finally {
+    await new Promise((r) => out.end(r));
+  }
+  if (rec.sizeBytes && rec.received < rec.sizeBytes) throw new Error('Connection closed early');
+  fs.renameSync(part, dest);
+}
+
+// ---------- BitTorrent ----------
+
+let clientPromise;
+function getClient() {
+  if (!clientPromise) {
+    clientPromise = (async () => {
+      // fs-native-extensions (an optional add-on used only for file locking) crashes under Electron's
+      // V8 memory cage. Its users already work without it, so make it look absent.
+      const load = Module._load;
+      Module._load = function (request, ...rest) {
+        if (request === 'fs-native-extensions') throw new Error('fs-native-extensions disabled under Electron');
+        return load.call(this, request, ...rest);
+      };
+      const { default: WebTorrent } = await import('webtorrent');
+      const client = new WebTorrent({ natUpnp: settings.seed, natPmp: settings.seed });
+      client.on('error', (e) => console.warn('[torrent]', e.message));
+      return client;
+    })();
+  }
+  return clientPromise;
+}
+
+const torrents = new Map(); // identifier → Promise<Torrent>
+
+async function torrentFile(identifier) {
+  const cache = path.join(userFile('torrents'), `${identifier}.torrent`);
+  if (fs.existsSync(cache)) return fs.readFileSync(cache);
+  const res = await net.fetch(`${IA}/download/${encodeURIComponent(identifier)}/${encodeURIComponent(identifier)}_archive.torrent`);
+  if (res.status === 404) throw new Error('archive.org has no torrent for this item');
+  if (!res.ok) throw new Error(`Torrent file: HTTP ${res.status}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  fs.mkdirSync(path.dirname(cache), { recursive: true });
+  fs.writeFileSync(cache, buf);
+  return buf;
+}
+
+/** Get (or add) the torrent for an item. Files land in <root>/<identifier>/… (the torrent's name). */
+function getTorrent(identifier, root) {
+  if (!torrents.has(identifier)) {
+    const p = (async () => {
+      const client = await getClient();
+      const buf = await torrentFile(identifier);
+      return new Promise((resolve, reject) => {
+        const t = client.add(buf, { path: root, deselect: true });
+        t.once('ready', () => resolve(t));
+        t.once('error', reject);
+      });
+    })();
+    p.catch(() => torrents.delete(identifier));
+    torrents.set(identifier, p);
+  }
+  return torrents.get(identifier);
+}
+
+const torrentFileFor = (t, rec) => t.files.find((f) => f.path.replace(/\\/g, '/') === `${t.name}/${rec.file}`);
+
+async function torrentDownload(rec, signal) {
+  const t = await getTorrent(rec.identifier, rec.root);
+  const f = torrentFileFor(t, rec);
+  if (!f) throw new Error('File is not in the torrent');
+  rec.sizeBytes = f.length;
+  f.select();
+  const tick = speedMeter(rec);
+  await new Promise((resolve, reject) => {
+    let lastProgress = Date.now();
+    let lastBytes = -1;
+    const iv = setInterval(() => {
+      rec.received = f.downloaded;
+      tick();
+      emit();
+      if (f.downloaded !== lastBytes) {
+        lastBytes = f.downloaded;
+        lastProgress = Date.now();
+      }
+      if (f.progress >= 1) {
+        clearInterval(iv);
+        resolve();
+      } else if (Date.now() - lastProgress > STALL_MS) {
+        clearInterval(iv);
+        f.deselect();
+        reject(new Error('Torrent stalled'));
+      }
+    }, 500);
+    signal.addEventListener('abort', () => {
+      clearInterval(iv);
+      f.deselect();
+      resolve();
+    });
+  });
+  if (signal.aborted) return releaseTorrentIfIdle(rec.identifier, rec.key);
+  // Wait until the file's bytes are flushed to disk before treating it as done.
+  await new Promise((r) => setTimeout(r, 500));
+}
+
+/** Drop the torrent from the client when nothing in it is downloading or seeding (ignoring `exceptKey`). */
+async function releaseTorrentIfIdle(identifier, exceptKey) {
+  const p = torrents.get(identifier);
+  if (!p) return;
+  const busy = Object.values(index).some(
+    (r) =>
+      r.identifier === identifier &&
+      r.key !== exceptKey &&
+      ((active.has(r.key) && r.method === 'torrent') || (r.status === 'done' && shouldSeed())),
+  );
+  if (busy) return;
+  torrents.delete(identifier);
+  try {
+    const t = await p;
+    const client = await getClient();
+    await new Promise((r) => client.remove(t, { destroyStore: false }, r));
+  } catch {}
+  cleanupTorrentLeftovers(identifier);
+}
+
+/**
+ * After a torrent is released: delete everything in the item folder that isn't one of our downloads.
+ * Torrent pieces straddle file boundaries, so BitTorrent also writes fragments of neighbouring files
+ * (and BEP 47 padding files). They're needed while seeding, but are just clutter afterwards.
+ */
+function cleanupTorrentLeftovers(identifier) {
+  const recs = Object.values(index).filter((r) => r.identifier === identifier);
+  for (const root of new Set(recs.map((r) => r.root))) {
+    const dir = path.join(root, identifier);
+    const keep = new Set([path.join(dir, 'poster.jpg')]);
+    for (const r of recs.filter((x) => x.root === root)) {
+      keep.add(absPath(r));
+      keep.add(`${absPath(r)}.part`);
+      for (const sub of r.subtitles ?? []) keep.add(absPath(r, sub.file));
+    }
+    const walk = (d) => {
+      for (const ent of fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }) : []) {
+        const p = path.join(d, ent.name);
+        if (ent.isDirectory()) {
+          walk(p);
+          if (!fs.readdirSync(p).length) fs.rmdirSync(p);
+        } else if (!keep.has(p)) fs.rmSync(p, { force: true });
+      }
+    };
+    walk(dir);
+  }
+}
+
+const shouldSeed = () => settings.torrentMode !== 'off' && settings.seed;
+
+async function startSeeding() {
+  if (!shouldSeed()) return;
+  const done = Object.values(index).filter((r) => r.status === 'done');
+  for (const identifier of new Set(done.map((r) => r.identifier))) {
+    try {
+      const recs = done.filter((r) => r.identifier === identifier);
+      const t = await getTorrent(identifier, recs[0].root);
+      for (const r of recs) torrentFileFor(t, r)?.select(); // complete files: verified, then shared
+    } catch (e) {
+      console.warn('[seed]', identifier, e.message);
+    }
+  }
+  emit();
+}
+
+async function stopSeeding() {
+  for (const identifier of [...torrents.keys()]) await releaseTorrentIfIdle(identifier);
+  sweepLeftovers();
+  emit();
+}
+
+/** Clean torrent fragments for every item that isn't in a torrent right now (also covers past sessions). */
+function sweepLeftovers() {
+  if (shouldSeed()) return;
+  for (const identifier of new Set(Object.values(index).map((r) => r.identifier))) {
+    if (torrents.has(identifier)) continue;
+    try {
+      cleanupTorrentLeftovers(identifier);
+    } catch (e) {
+      console.warn('[downloads] cleanup', identifier, e.message);
+    }
+  }
+}
+
+function seedingStats() {
+  if (!clientPromise || !shouldSeed()) return { active: false, items: 0, uploadSpeed: 0, uploaded: 0 };
+  const stats = { active: true, items: torrents.size, uploadSpeed: 0, uploaded: 0 };
+  // Filled in by the poller below (client is async).
+  return { ...stats, ...lastSeedStats };
+}
+let lastSeedStats = {};
+setInterval(async () => {
+  if (!clientPromise || !shouldSeed()) return;
+  const client = await getClient();
+  lastSeedStats = { uploadSpeed: Math.round(client.uploadSpeed), uploaded: client.torrents.reduce((n, t) => n + t.uploaded, 0) };
+  if (lastSeedStats.uploadSpeed > 0) emit();
+}, 2000).unref();
+
+// ---------- Extras (subtitles, poster) ----------
+
+const POSTER_HOSTS = /(^|\.)(archive\.org|image\.tmdb\.org|wikimedia\.org)$/;
+
+async function fetchToFile(url, dest) {
+  const res = await net.fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
+}
+
+async function finish(rec) {
+  for (const s of rec.subtitles ?? []) {
+    const dest = absPath(rec, s.file);
+    if (!fs.existsSync(dest)) {
+      await fetchToFile(`${IA}/download/${encodeURIComponent(rec.identifier)}/${s.file.split('/').map(encodeURIComponent).join('/')}`, dest).catch(() => {});
+    }
+  }
+  const poster = path.join(rec.root, rec.identifier, 'poster.jpg');
+  if (!fs.existsSync(poster)) {
+    const url = rec.posterUrl && POSTER_HOSTS.test(new URL(rec.posterUrl).hostname) ? rec.posterUrl : `${IA}/services/img/${encodeURIComponent(rec.identifier)}`;
+    await fetchToFile(url, poster).catch(() => fetchToFile(`${IA}/services/img/${encodeURIComponent(rec.identifier)}`, poster).catch(() => {}));
+  }
+  rec.status = 'done';
+  rec.received = rec.sizeBytes = fs.statSync(absPath(rec)).size;
+  rec.completedAt = Date.now();
+  if (shouldSeed()) startSeeding();
+  else if (rec.method === 'torrent') releaseTorrentIfIdle(rec.identifier, rec.key);
+}
+
+// ---------- Actions ----------
+
+function add(payload) {
+  const { identifier, itemTitle, year, video, posterUrl } = payload ?? {};
+  if (!SAFE_ID.test(identifier ?? '')) throw new Error('Bad identifier');
+  const file = safeRel(video?.file);
+  const key = `${identifier}/${file}`;
+  const existing = index[key];
+  if (existing && existing.status !== 'error') return existing;
+  index[key] = {
+    key,
+    identifier,
+    file,
+    root: settings.downloadDir,
+    itemTitle: String(itemTitle ?? identifier),
+    title: String(video.title ?? file),
+    year: Number(year) || undefined,
+    durationSec: Number(video.durationSec) || undefined,
+    sizeBytes: Number(video.sizeBytes) || 0,
+    received: 0,
+    subtitles: (video.subtitles ?? [])
+      .filter((s) => s.file)
+      .map((s) => ({ file: safeRel(s.file), label: String(s.label ?? 'Subtitles'), lang: s.lang ? String(s.lang) : undefined })),
+    posterUrl: typeof posterUrl === 'string' ? posterUrl : undefined,
+    status: 'queued',
+    addedAt: Date.now(),
+  };
+  saveIndex(true);
+  emit();
+  pump();
+  return index[key];
+}
+
+function pause(key) {
+  const rec = index[key];
+  if (!rec || !['queued', 'downloading'].includes(rec.status)) return;
+  active.get(key)?.abort();
+  rec.status = 'paused';
+  saveIndex(true);
+  emit();
+}
+
+function resume(key) {
+  const rec = index[key];
+  if (!rec || !['paused', 'error'].includes(rec.status)) return;
+  rec.status = 'queued';
+  emit();
+  pump();
+}
+
+async function remove(key) {
+  const rec = index[key];
+  if (!rec) return;
+  active.get(key)?.abort();
+  delete index[key];
+  saveIndex(true);
+  const t = torrents.get(rec.identifier);
+  if (t) t.then((tt) => torrentFileFor(tt, rec)?.deselect()).catch(() => {});
+  await releaseTorrentIfIdle(rec.identifier, key);
+  for (const p of [absPath(rec), `${absPath(rec)}.part`, ...(rec.subtitles ?? []).map((s) => absPath(rec, s.file))]) {
+    fs.rmSync(p, { force: true });
+  }
+  // Last download of this item: remove its folder (poster, torrent leftovers) too.
+  if (!Object.values(index).some((r) => r.identifier === rec.identifier && r.root === rec.root)) {
+    fs.rmSync(path.join(rec.root, rec.identifier), { recursive: true, force: true });
+  }
+  emit();
+}
+
+async function updateSettings(patch) {
+  const before = shouldSeed();
+  if (patch.torrentMode && ['off', 'fallback', 'prefer'].includes(patch.torrentMode)) settings.torrentMode = patch.torrentMode;
+  if (typeof patch.seed === 'boolean') settings.seed = patch.seed;
+  writeJson(userFile('downloads-settings.json'), settings);
+  if (!before && shouldSeed()) startSeeding();
+  if (before && !shouldSeed()) stopSeeding();
+  emit();
+  return settings;
+}
+
+async function chooseFolder() {
+  const win = BrowserWindow.getFocusedWindow() ?? undefined;
+  const res = await dialog.showOpenDialog(win, {
+    title: 'Choose download folder',
+    defaultPath: settings.downloadDir,
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (res.canceled || !res.filePaths[0]) return settings;
+  settings.downloadDir = res.filePaths[0]; // new downloads go here; existing ones stay where they are
+  writeJson(userFile('downloads-settings.json'), settings);
+  emit();
+  return settings;
+}
+
+// ---------- matinee-media:// (local playback) ----------
+
+const MIME = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png' };
+
+function serveFile(file, request) {
+  const size = fs.statSync(file).size;
+  const type = MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
+  const range = request.headers.get('range');
+  const m = range && /bytes=(\d*)-(\d*)/.exec(range);
+  if (m) {
+    let start = m[1] ? Number(m[1]) : 0;
+    let end = m[2] ? Number(m[2]) : size - 1;
+    if (!m[1] && m[2]) {
+      start = Math.max(0, size - Number(m[2]));
+      end = size - 1;
+    }
+    end = Math.min(end, size - 1);
+    if (start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+    return new Response(Readable.toWeb(fs.createReadStream(file, { start, end })), {
+      status: 206,
+      headers: { 'Content-Type': type, 'Content-Length': String(end - start + 1), 'Content-Range': `bytes ${start}-${end}/${size}`, 'Accept-Ranges': 'bytes' },
+    });
+  }
+  return new Response(Readable.toWeb(fs.createReadStream(file)), {
+    headers: { 'Content-Type': type, 'Content-Length': String(size), 'Accept-Ranges': 'bytes' },
+  });
+}
+
+function registerProtocol() {
+  // matinee-media://video/<encoded key>   matinee-media://poster/<identifier>
+  protocol.handle('matinee-media', (request) => {
+    try {
+      const u = new URL(request.url);
+      const name = decodeURIComponent(u.pathname.slice(1));
+      let file;
+      if (u.hostname === 'video') {
+        const rec = index[name];
+        if (rec?.status === 'done') file = absPath(rec);
+      } else if (u.hostname === 'poster') {
+        const rec = Object.values(index).find((r) => r.identifier === name);
+        if (rec) file = path.join(rec.root, rec.identifier, 'poster.jpg');
+      }
+      if (!file || !fs.existsSync(file)) return new Response('Not found', { status: 404 });
+      return serveFile(file, request);
+    } catch (e) {
+      return new Response(String(e.message), { status: 400 });
+    }
+  });
+}
+
+// ---------- Wiring ----------
+
+function initDownloads() {
+  loadState();
+  registerProtocol();
+  ipcMain.handle('downloads:list', () => listState());
+  ipcMain.handle('downloads:add', (_e, payload) => add(payload));
+  ipcMain.handle('downloads:pause', (_e, key) => pause(key));
+  ipcMain.handle('downloads:resume', (_e, key) => resume(key));
+  ipcMain.handle('downloads:remove', (_e, key) => remove(key));
+  ipcMain.handle('downloads:settings', (_e, patch) => updateSettings(patch ?? {}));
+  ipcMain.handle('downloads:chooseFolder', () => chooseFolder());
+  ipcMain.handle('downloads:openFolder', () => {
+    fs.mkdirSync(settings.downloadDir, { recursive: true });
+    return shell.openPath(settings.downloadDir);
+  });
+  ipcMain.handle('downloads:readSubtitle', (_e, key, i) => {
+    const rec = index[key];
+    const s = rec?.subtitles?.[i];
+    if (!s) throw new Error('No such subtitle');
+    return fs.readFileSync(absPath(rec, s.file), 'utf8');
+  });
+  pump();
+  sweepLeftovers();
+  setTimeout(startSeeding, 5000);
+}
+
+async function shutdownDownloads() {
+  saveIndex(true);
+  if (clientPromise) {
+    const client = await clientPromise.catch(() => null);
+    await new Promise((r) => (client ? client.destroy(r) : r()));
+  }
+}
+
+module.exports = { initDownloads, shutdownDownloads };

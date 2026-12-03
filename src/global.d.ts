@@ -1,5 +1,44 @@
 export {};
 
+export interface DownloadRecord {
+  key: string; // "<identifier>/<file>"
+  identifier: string;
+  file: string;
+  itemTitle: string;
+  title: string;
+  year?: number;
+  durationSec?: number;
+  sizeBytes: number;
+  received: number;
+  speed?: number; // bytes/s while downloading
+  status: 'queued' | 'downloading' | 'paused' | 'done' | 'error';
+  method?: 'http' | 'torrent';
+  error?: string;
+  subtitles: { file: string; label: string; lang?: string }[];
+  addedAt: number;
+  completedAt?: number;
+}
+
+export interface DownloadSettings {
+  downloadDir: string;
+  torrentMode: 'off' | 'fallback' | 'prefer';
+  seed: boolean;
+}
+
+export interface DownloadState {
+  records: DownloadRecord[];
+  settings: DownloadSettings;
+  seeding: { active: boolean; items: number; uploadSpeed: number; uploaded: number };
+}
+
+export interface DownloadRequest {
+  identifier: string;
+  itemTitle: string;
+  year?: number;
+  posterUrl?: string;
+  video: { file: string; title: string; durationSec?: number; sizeBytes?: number; subtitles: { file: string; label: string; lang?: string }[] };
+}
+
 export interface UpdateStatus {
   state: 'disabled' | 'idle' | 'checking' | 'none' | 'downloading' | 'ready' | 'error';
   current: string;
@@ -23,6 +62,18 @@ declare global {
         install: () => Promise<void>;
         openReleases: () => Promise<void>;
         onStatus: (cb: (s: UpdateStatus) => void) => () => void;
+      };
+      downloads: {
+        list: () => Promise<DownloadState>;
+        add: (payload: DownloadRequest) => Promise<DownloadRecord>;
+        pause: (key: string) => Promise<void>;
+        resume: (key: string) => Promise<void>;
+        remove: (key: string) => Promise<void>;
+        setSettings: (patch: Partial<Pick<DownloadSettings, 'torrentMode' | 'seed'>>) => Promise<DownloadSettings>;
+        chooseFolder: () => Promise<DownloadSettings>;
+        openFolder: () => Promise<string>;
+        readSubtitle: (key: string, index: number) => Promise<string>;
+        onChange: (cb: (s: DownloadState) => void) => () => void;
       };
       openExternal: (url: string) => Promise<void>;
     };

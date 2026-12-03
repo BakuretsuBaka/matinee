@@ -8,6 +8,7 @@ import TitlePage from './pages/TitlePage';
 import WatchPage from './pages/WatchPage';
 import MyListPage from './pages/MyListPage';
 import SettingsPage from './pages/SettingsPage';
+import DownloadsPage from './pages/DownloadsPage';
 
 export default function App() {
   const { pathname } = useLocation();
@@ -21,6 +22,7 @@ export default function App() {
         <Route path="/search" element={<SearchPage />} />
         <Route path="/my-list" element={<MyListPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/downloads" element={<DownloadsPage />} />
         <Route path="/title/:id" element={<TitlePage />} />
         <Route path="/watch/:id" element={<WatchPage />} />
       </Routes>

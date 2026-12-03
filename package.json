@@ -23,7 +23,8 @@
     "files": [
       "dist/**",
       "electron/**",
-      "package.json"
+      "package.json",
+      "!node_modules/fs-native-extensions/**"
     ],
     "mac": {
       "category": "public.app-category.entertainment",
@@ -53,10 +54,12 @@
         "repo": "matinee",
         "releaseType": "draft"
       }
-    ]
+    ],
+    "npmRebuild": false
   },
   "dependencies": {
-    "electron-updater": "^6.3.9"
+    "electron-updater": "^6.3.9",
+    "webtorrent": "^3.0.21"
   },
   "devDependencies": {
     "@types/react": "^18.3.32",

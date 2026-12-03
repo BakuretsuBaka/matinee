@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { UpdateStatus } from '../global';
 import { artworkCacheStats, clearArtworkCache } from '../api/artwork';
 import { useUpdateStatus } from '../updates';
+import { formatBytes, useDownloads } from '../api/downloads';
 import { hasBuiltInTmdbKey, testTmdbKey, tmdbSettings, useTmdbKey } from '../api/tmdb';
 
 function updateText(u?: UpdateStatus) {
@@ -27,6 +28,8 @@ export default function SettingsPage() {
   const [status, setStatus] = useState<{ kind: 'ok' | 'error' | 'busy'; text: string }>();
   const [cacheInfo, setCacheInfo] = useState(artworkCacheStats);
   const update = useUpdateStatus();
+  const dl = useDownloads();
+  const dls = dl?.settings;
 
   const save = async () => {
     tmdbSettings.setKey(draft);
@@ -97,6 +100,57 @@ export default function SettingsPage() {
           This product uses the TMDB API but is not endorsed or certified by TMDB.
         </p>
       </section>
+
+      {window.native?.downloads && dls && (
+        <section className="settings-card">
+          <h2>Downloads</h2>
+          <p>Downloaded titles play offline from your computer.</p>
+          <div className="setting-row">
+            <div>
+              <div className="setting-label">Download folder</div>
+              <div className="setting-value mono">{dls.downloadDir}</div>
+            </div>
+            <span className="row-actions">
+              <button className="btn ghost small" onClick={() => window.native!.downloads.chooseFolder()}>Change…</button>
+              <button className="btn ghost small" onClick={() => window.native!.downloads.openFolder()}>Open</button>
+            </span>
+          </div>
+          <div className="setting-row">
+            <div>
+              <div className="setting-label">BitTorrent</div>
+              <div className="setting-hint">
+                archive.org publishes a torrent for most items, with its own servers as seeds, so it works even when
+                nobody else is sharing.
+              </div>
+            </div>
+            <select
+              value={dls.torrentMode}
+              onChange={(e) => window.native!.downloads.setSettings({ torrentMode: e.target.value as typeof dls.torrentMode })}
+            >
+              <option value="off">Off (direct downloads only)</option>
+              <option value="fallback">Fallback if a direct download fails</option>
+              <option value="prefer">Prefer BitTorrent</option>
+            </select>
+          </div>
+          <label className={`setting-row sub ${dls.torrentMode === 'off' ? 'disabled' : ''}`}>
+            <div>
+              <div className="setting-label">Seed downloaded files</div>
+              <div className="setting-hint">
+                Share finished downloads with other BitTorrent users while Matinee is open. Uses some upload bandwidth.
+                {dl?.seeding.active &&
+                  ` Seeding ${dl.seeding.items} item${dl.seeding.items === 1 ? '' : 's'}, ${formatBytes(dl.seeding.uploaded)} shared so far.`}
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              className="toggle"
+              checked={dls.seed}
+              disabled={dls.torrentMode === 'off'}
+              onChange={(e) => window.native!.downloads.setSettings({ seed: e.target.checked })}
+            />
+          </label>
+        </section>
+      )}
 
       <section className="settings-card">
         <h2>Updates</h2>

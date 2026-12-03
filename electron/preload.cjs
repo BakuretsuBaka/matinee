@@ -17,5 +17,21 @@ contextBridge.exposeInMainWorld('native', {
       return () => ipcRenderer.removeListener('update:status', listener);
     },
   },
+  downloads: {
+    list: () => ipcRenderer.invoke('downloads:list'),
+    add: (payload) => ipcRenderer.invoke('downloads:add', payload),
+    pause: (key) => ipcRenderer.invoke('downloads:pause', key),
+    resume: (key) => ipcRenderer.invoke('downloads:resume', key),
+    remove: (key) => ipcRenderer.invoke('downloads:remove', key),
+    setSettings: (patch) => ipcRenderer.invoke('downloads:settings', patch),
+    chooseFolder: () => ipcRenderer.invoke('downloads:chooseFolder'),
+    openFolder: () => ipcRenderer.invoke('downloads:openFolder'),
+    readSubtitle: (key, i) => ipcRenderer.invoke('downloads:readSubtitle', key, i),
+    onChange: (cb) => {
+      const listener = (_e, s) => cb(s);
+      ipcRenderer.on('downloads:changed', listener);
+      return () => ipcRenderer.removeListener('downloads:changed', listener);
+    },
+  },
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
 });

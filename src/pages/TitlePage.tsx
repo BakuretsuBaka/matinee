@@ -1,5 +1,6 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getItem, itemPageUrl, thumbUrl, type ItemDetails } from '../api/archive';
+import DownloadButton from '../components/DownloadButton';
 import { QueryRow } from '../components/Row';
 import { formatDuration, useAsync } from '../hooks';
 import { useArtwork } from '../api/artwork';
@@ -56,6 +57,7 @@ export default function TitlePage() {
               ) : (
                 <span className="notice">No browser-playable video in this item.</span>
               )}
+              {main && item.videos.length === 1 && <DownloadButton item={item} video={main} />}
               <button className="btn" onClick={() => library.toggleMyList({ identifier: id, title: item.title, year: item.year })}>
                 {inList ? '✓ In My List' : '+ My List'}
               </button>
@@ -88,6 +90,7 @@ export default function TitlePage() {
                     <span className="ep-title">{v.title}</span>
                     <span className="ep-dur">{formatDuration(v.durationSec)}</span>
                   </Link>
+                  <DownloadButton item={item} video={v} compact />
                 </li>
               ))}
             </ol>

@@ -1,0 +1,73 @@
+// Renderer side of offline downloads (the work happens in electron/downloads.cjs).
+import { useEffect, useMemo, useState } from 'react';
+import type { DownloadRecord, DownloadRequest, DownloadState } from '../global';
+import { getArtwork } from './artwork';
+import type { ItemDetails, Video } from './archive';
+
+let state: DownloadState | undefined;
+const listeners = new Set<(s: DownloadState) => void>();
+let subscribed = false;
+
+function ensureSubscribed() {
+  const d = window.native?.downloads;
+  if (!d || subscribed) return;
+  subscribed = true;
+  d.list().then(set);
+  d.onChange(set);
+}
+function set(s: DownloadState) {
+  state = s;
+  listeners.forEach((l) => l(s));
+}
+
+/** Live download list + settings (undefined outside the desktop app / until loaded). */
+export function useDownloads(): DownloadState | undefined {
+  const [s, setS] = useState(state);
+  useEffect(() => {
+    ensureSubscribed();
+    listeners.add(setS);
+    if (state) setS(state);
+    return () => {
+      listeners.delete(setS);
+    };
+  }, []);
+  return s;
+}
+
+export const downloadKey = (identifier: string, file: string) => `${identifier}/${file}`;
+
+/** Lookup map key → record. */
+export function useDownloadMap() {
+  const s = useDownloads();
+  return useMemo(() => new Map((s?.records ?? []).map((r) => [r.key, r])), [s]);
+}
+
+export const localVideoUrl = (key: string) => `matinee-media://video/${encodeURIComponent(key)}`;
+export const localPosterUrl = (identifier: string) => `matinee-media://poster/${encodeURIComponent(identifier)}`;
+
+export async function startDownload(item: ItemDetails, video: Video) {
+  const art = await getArtwork({ identifier: item.identifier, title: item.title, year: item.year, imdbId: item.imdbId }).catch(() => null);
+  const req: DownloadRequest = {
+    identifier: item.identifier,
+    itemTitle: item.title,
+    year: item.year,
+    posterUrl: art?.posterLarge,
+    video: {
+      file: video.file,
+      title: video.title,
+      durationSec: video.durationSec,
+      sizeBytes: video.sizeBytes,
+      subtitles: video.subtitles.map((s) => ({ file: s.file, label: s.label, lang: s.lang })),
+    },
+  };
+  return window.native!.downloads.add(req);
+}
+
+export function formatBytes(n?: number) {
+  if (!n) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(units.length - 1, Math.floor(Math.log(n) / Math.log(1024)));
+  return `${(n / 1024 ** i).toFixed(i >= 3 ? 2 : i ? 1 : 0)} ${units[i]}`;
+}
+
+export const progressOf = (r: DownloadRecord) => (r.sizeBytes ? Math.min(1, r.received / r.sizeBytes) : 0);

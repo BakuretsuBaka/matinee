@@ -15,6 +15,11 @@ Runs on macOS (Intel + Apple Silicon), Windows and Linux.
 - Player: picks the best browser-playable rendition (H.264 MP4), converts `.srt` subtitles to WebVTT,
   resumes where you left off, auto-advances to the next part, keyboard shortcuts (space/k, ←/→, f, m, Esc)
 - "My List" and "Continue watching", stored locally
+- **Downloads** for offline viewing (title page → ⬇ Download, or per episode): direct downloads resume after
+  pauses and restarts; downloaded titles play from disk (with subtitles) even with no internet.
+  Optional **BitTorrent** in Settings (off / fallback if a direct download fails / prefer), using the `.torrent`
+  archive.org publishes for each item (archive.org's servers are web seeds, so it works without other peers),
+  plus **Seed downloaded files** to share finished downloads while the app is open.
 - Posters and backdrops with **no setup**, from Wikidata + Wikimedia Commons: films are matched by IMDb ID when
   the archive.org description links one, otherwise by exact title + release year (±1). Portrait images become
   poster cards, wide stills become banner backdrops; anything uncertain keeps the archive.org thumbnail.
@@ -78,6 +83,8 @@ a Developer ID certificate.
 | Wikidata / Commons artwork (default, keyless) | `src/api/wikidata.ts` |
 | TMDb artwork (optional key) | `src/api/tmdb.ts` |
 | Electron main process; all network calls go through it, restricted to `*.archive.org` | `electron/main.cjs` |
+| Downloads, BitTorrent, seeding, `matinee-media://` local playback | `electron/downloads.cjs` |
+| Auto-updater | `electron/updater.cjs` |
 
 APIs used: `advancedsearch.php` (search), `/metadata/{id}` (files + details), `/services/img/{id}` (thumbnails),
 `/download/{id}/{file}` (streaming).

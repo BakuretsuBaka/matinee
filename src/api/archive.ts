@@ -133,7 +133,7 @@ export interface Video {
   durationSec?: number;
   height?: number;
   sizeBytes?: number;
-  subtitles: { label: string; url: string; lang?: string }[];
+  subtitles: { label: string; url: string; lang?: string; file: string }[];
 }
 
 export interface ItemDetails {
@@ -207,6 +207,7 @@ export function extractVideos(id: string, files: IAFile[]): Video[] {
         const lang = s.name.slice(base.length).replace(/\.(srt|vtt)$/i, '').replace(/^\./, '');
         const auto = /asr/i.test(lang);
         return {
+          file: s.name,
           url: fileUrl(id, s.name),
           lang: auto ? 'en' : lang || undefined,
           label: auto ? 'English (auto-generated)' : lang ? lang.toUpperCase() : 'Subtitles',
@@ -276,7 +277,11 @@ export function getItem(id: string): Promise<ItemDetails> {
 
 /** Fetch an .srt/.vtt file and return a blob: URL with WebVTT the <track> element can use. */
 export async function subtitleBlobUrl(url: string): Promise<string> {
-  let text = await getText(url);
+  return vttBlobUrl(await getText(url));
+}
+
+/** Turn .srt or .vtt text into a blob: URL with WebVTT. */
+export function vttBlobUrl(text: string): string {
   if (!text.trimStart().startsWith('WEBVTT')) {
     text =
       'WEBVTT\n\n' +
