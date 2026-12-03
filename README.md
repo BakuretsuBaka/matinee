@@ -53,6 +53,9 @@ Installed apps update themselves: they check on launch and every 6 hours, downlo
 
 The macOS builds are unsigned: the first time, right-click → Open to get past Gatekeeper.
 
+If an update doesn't arrive, open Settings → Updates → **Check for updates**; any error is shown there.
+You can always download the latest version manually from the releases page.
+
 ## Package locally
 
 ```bash
