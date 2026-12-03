@@ -1,0 +1,38 @@
+import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
+import { htmlToText, search, thumbUrl } from '../api/archive';
+import { useAsync } from '../hooks';
+import { library, useLibrary } from '../store/library';
+
+/** Big featured banner: a random pick from this week's trending feature films. */
+export default function Hero() {
+  const { data } = useAsync(() => search({ query: 'collection:feature_films', sort: 'week desc', rows: 20 }), []);
+  const pick = useMemo(() => {
+    const candidates = data?.items.filter((i) => i.description && i.description.length > 80) ?? [];
+    return candidates[Math.floor(Math.random() * Math.min(candidates.length, 10))];
+  }, [data]);
+  const myList = useLibrary((s) => s.myList);
+
+  if (!pick) return <div className="hero hero-empty" />;
+  const inList = !!myList[pick.identifier];
+  const blurb = htmlToText(pick.description) ?? '';
+  return (
+    <div className="hero">
+      <div className="hero-bg" style={{ backgroundImage: `url(${thumbUrl(pick.identifier)})` }} />
+      <div className="hero-shade" />
+      <div className="hero-content">
+        <h1>{pick.title}</h1>
+        <div className="meta">{[pick.year, ...(pick.subject?.slice(0, 3) ?? [])].filter(Boolean).join(' · ')}</div>
+        <p>{blurb.length > 320 ? blurb.slice(0, 320).trimEnd() + '…' : blurb}</p>
+        <div className="actions">
+          <Link className="btn primary" to={`/watch/${encodeURIComponent(pick.identifier)}`}>▶ Play</Link>
+          <Link className="btn" to={`/title/${encodeURIComponent(pick.identifier)}`}>ⓘ More info</Link>
+          <button className="btn icon" onClick={() => library.toggleMyList({ identifier: pick.identifier, title: pick.title, year: pick.year })}>
+            {inList ? '✓' : '+'}
+          </button>
+        </div>
+      </div>
+      <img className="hero-poster" src={thumbUrl(pick.identifier)} alt="" />
+    </div>
+  );
+}

@@ -1,0 +1,277 @@
+// Thin client for the Internet Archive public APIs.
+//  - Search:   https://archive.org/advancedsearch.php  (Solr-style query)
+//  - Metadata: https://archive.org/metadata/{identifier}
+//  - Images:   https://archive.org/services/img/{identifier}
+//  - Files:    https://archive.org/download/{identifier}/{filename}
+// All requests go through the Electron main process (window.native) because not every
+// endpoint sends CORS headers.
+
+const IA = 'https://archive.org';
+
+export interface SearchItem {
+  identifier: string;
+  title: string;
+  year?: number;
+  description?: string;
+  subject?: string[];
+  downloads?: number;
+  runtime?: string;
+  creator?: string;
+}
+
+export interface SearchPage {
+  items: SearchItem[];
+  total: number;
+  page: number;
+  rows: number;
+}
+
+export type SortKey = 'week desc' | 'downloads desc' | 'year desc' | 'year asc' | 'titleSorter asc' | 'addeddate desc';
+
+export const SORT_OPTIONS: { key: SortKey; label: string }[] = [
+  { key: 'week desc', label: 'Trending' },
+  { key: 'downloads desc', label: 'Most watched' },
+  { key: 'addeddate desc', label: 'Recently added' },
+  { key: 'year desc', label: 'Newest' },
+  { key: 'year asc', label: 'Oldest' },
+  { key: 'titleSorter asc', label: 'A–Z' },
+];
+
+const SEARCH_FIELDS = ['identifier', 'title', 'year', 'description', 'subject', 'downloads', 'runtime', 'creator'];
+
+/** Simple LRU-ish in-memory cache so browsing back and forth doesn't refetch. */
+const cache = new Map<string, Promise<unknown>>();
+function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const hit = cache.get(key);
+  if (hit) return hit as Promise<T>;
+  const p = fn().catch((e) => {
+    cache.delete(key);
+    throw e;
+  });
+  cache.set(key, p);
+  if (cache.size > 300) cache.delete(cache.keys().next().value!);
+  return p;
+}
+
+function getJson<T>(url: string): Promise<T> {
+  if (window.native) return window.native.getJson(url) as Promise<T>;
+  return fetch(url).then((r) => r.json()); // plain-browser fallback (search endpoint has CORS)
+}
+function getText(url: string): Promise<string> {
+  if (window.native) return window.native.getText(url);
+  return fetch(url).then((r) => r.text());
+}
+
+const asArray = (v: unknown): string[] | undefined =>
+  v == null ? undefined : Array.isArray(v) ? v.map(String) : String(v).split(/;\s*/);
+
+const first = (v: unknown): string | undefined => (Array.isArray(v) ? v[0] : v == null ? undefined : String(v));
+
+function normalizeDoc(d: Record<string, unknown>): SearchItem {
+  return {
+    identifier: String(d.identifier),
+    title: first(d.title) ?? String(d.identifier),
+    year: d.year ? Number(first(d.year)) : undefined,
+    description: first(d.description),
+    subject: asArray(d.subject),
+    downloads: d.downloads ? Number(d.downloads) : undefined,
+    runtime: first(d.runtime),
+    creator: first(d.creator),
+  };
+}
+
+export interface SearchOptions {
+  query: string; // Solr query, e.g. 'collection:feature_films'
+  sort?: SortKey;
+  rows?: number;
+  page?: number;
+}
+
+/** Always restrict to video items and hide stream-only / access-restricted ones. */
+export function scopedQuery(q: string) {
+  return `(${q}) AND mediatype:movies AND -collection:stream_only AND -access-restricted-item:true`;
+}
+
+export function search({ query, sort = 'downloads desc', rows = 30, page = 1 }: SearchOptions): Promise<SearchPage> {
+  const params = new URLSearchParams({ q: scopedQuery(query), rows: String(rows), page: String(page), output: 'json' });
+  SEARCH_FIELDS.forEach((f) => params.append('fl[]', f));
+  params.append('sort[]', sort);
+  const url = `${IA}/advancedsearch.php?${params}`;
+  return cached(url, async () => {
+    const data = await getJson<{ response: { numFound: number; docs: Record<string, unknown>[] } }>(url);
+    return { items: data.response.docs.map(normalizeDoc), total: data.response.numFound, page, rows };
+  });
+}
+
+/** Escape user input for a free-text Solr query. */
+export function textQuery(input: string) {
+  const cleaned = input.replace(/[\\+\-!(){}[\]^"~*?:/]|&&|\|\|/g, ' ').trim();
+  if (!cleaned) return '';
+  return `(title:(${cleaned}) OR subject:(${cleaned}) OR creator:(${cleaned}) OR description:(${cleaned}))`;
+}
+
+// ---------- Item metadata & playable files ----------
+
+export interface IAFile {
+  name: string;
+  format?: string;
+  source?: 'original' | 'derivative' | 'metadata';
+  original?: string;
+  size?: string;
+  length?: string;
+  height?: string;
+  width?: string;
+  title?: string;
+  track?: string;
+}
+
+export interface Video {
+  /** File name of the browser-playable rendition. */
+  file: string;
+  url: string;
+  title: string;
+  durationSec?: number;
+  height?: number;
+  sizeBytes?: number;
+  subtitles: { label: string; url: string; lang?: string }[];
+}
+
+export interface ItemDetails {
+  identifier: string;
+  title: string;
+  description?: string; // plain text
+  year?: number;
+  date?: string;
+  creator?: string;
+  runtime?: string;
+  subjects: string[];
+  collections: string[];
+  language?: string;
+  license?: string;
+  videos: Video[];
+}
+
+// Formats Chromium (Electron) can decode natively. Theora/MPEG-2/AVI/etc. are skipped.
+const PLAYABLE = /^(h\.264( IA| HD)?|MPEG4|512Kb MPEG4|h\.264 720P|WebM)$/i;
+
+/** Parse "1:23:45", "51:57" or "3117.52" into seconds. */
+export function parseLength(len?: string): number | undefined {
+  if (!len) return undefined;
+  if (len.includes(':')) return len.split(':').reduce((acc, p) => acc * 60 + Number(p), 0);
+  const n = Number(len);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+const stripExt = (name: string) => name.replace(/\.[^./]+$/, '');
+const prettyName = (name: string) =>
+  stripExt(name.split('/').pop()!)
+    .replace(/[_.]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+export function fileUrl(id: string, name: string) {
+  return `${IA}/download/${encodeURIComponent(id)}/${name.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+export function thumbUrl(id: string) {
+  return `${IA}/services/img/${encodeURIComponent(id)}`;
+}
+
+export function itemPageUrl(id: string) {
+  return `${IA}/details/${encodeURIComponent(id)}`;
+}
+
+/** Pick one best playable rendition per source video, plus any matching subtitles. */
+export function extractVideos(id: string, files: IAFile[]): Video[] {
+  const playable = files.filter((f) => f.format && PLAYABLE.test(f.format) && !/\.(ia|thumbs)\//.test(f.name));
+  // Group renditions by the original they were derived from (originals group by themselves).
+  const groups = new Map<string, IAFile[]>();
+  for (const f of playable) {
+    const key = f.source === 'derivative' && f.original ? f.original : f.name;
+    groups.set(key, [...(groups.get(key) ?? []), f]);
+  }
+  const subtitleFiles = files.filter((f) => /\.(srt|vtt)$/i.test(f.name));
+
+  const videos: Video[] = [];
+  for (const [key, group] of groups) {
+    // Prefer the highest resolution that isn't absurdly large; MP4 over WebM.
+    const best = [...group].sort((a, b) => {
+      const mp4 = Number(b.name.endsWith('.mp4')) - Number(a.name.endsWith('.mp4'));
+      return mp4 || Number(b.height ?? 0) - Number(a.height ?? 0);
+    })[0];
+    const base = stripExt(key);
+    const subs = subtitleFiles
+      .filter((s) => s.name.startsWith(base))
+      .map((s) => {
+        const lang = s.name.slice(base.length).replace(/\.(srt|vtt)$/i, '').replace(/^\./, '');
+        const auto = /asr/i.test(lang);
+        return {
+          url: fileUrl(id, s.name),
+          lang: auto ? 'en' : lang || undefined,
+          label: auto ? 'English (auto-generated)' : lang ? lang.toUpperCase() : 'Subtitles',
+        };
+      });
+    const originalFile = files.find((f) => f.name === key);
+    videos.push({
+      file: best.name,
+      url: fileUrl(id, best.name),
+      title: originalFile?.title || best.title || prettyName(key),
+      durationSec: parseLength(best.length ?? originalFile?.length),
+      height: best.height ? Number(best.height) : undefined,
+      sizeBytes: best.size ? Number(best.size) : undefined,
+      subtitles: subs,
+    });
+  }
+  // Natural sort so "Episode 2" comes before "Episode 10".
+  return videos.sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true }));
+}
+
+export function htmlToText(html?: string): string | undefined {
+  if (!html) return undefined;
+  const doc = new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n'), 'text/html');
+  return (
+    (doc.body.textContent ?? '')
+      .replace(/(^|\s)https?:\/\/\S+/g, '$1') // bare links (often IMDb) read badly in a blurb
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim() || undefined
+  );
+}
+
+export function getItem(id: string): Promise<ItemDetails> {
+  const url = `${IA}/metadata/${encodeURIComponent(id)}`;
+  return cached(url, async () => {
+    const data = await getJson<{ metadata?: Record<string, unknown>; files?: IAFile[]; error?: string }>(url);
+    if (!data.metadata) throw new Error(data.error || 'Item not found');
+    const m = data.metadata;
+    const date = first(m.date);
+    return {
+      identifier: id,
+      title: first(m.title) ?? id,
+      description: htmlToText(Array.isArray(m.description) ? m.description.join('\n\n') : first(m.description)),
+      year: m.year ? Number(first(m.year)) : date ? Number(date.slice(0, 4)) || undefined : undefined,
+      date,
+      creator: first(m.creator),
+      runtime: first(m.runtime),
+      subjects: (asArray(m.subject) ?? []).filter(Boolean),
+      collections: asArray(m.collection) ?? [],
+      language: first(m.language),
+      license: first(m.licenseurl),
+      videos: extractVideos(id, data.files ?? []),
+    };
+  });
+}
+
+/** Fetch an .srt/.vtt file and return a blob: URL with WebVTT the <track> element can use. */
+export async function subtitleBlobUrl(url: string): Promise<string> {
+  let text = await getText(url);
+  if (!text.trimStart().startsWith('WEBVTT')) {
+    text =
+      'WEBVTT\n\n' +
+      text
+        .replace(/\r/g, '')
+        .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')
+        .replace(/^\d+\n(?=\d{2}:\d{2})/gm, '');
+  }
+  return URL.createObjectURL(new Blob([text], { type: 'text/vtt' }));
+}

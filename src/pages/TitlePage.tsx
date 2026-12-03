@@ -1,0 +1,99 @@
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { getItem, itemPageUrl, thumbUrl, type ItemDetails } from '../api/archive';
+import { QueryRow } from '../components/Row';
+import { formatDuration, useAsync } from '../hooks';
+import { library, useLibrary } from '../store/library';
+
+const quote = (s: string) => `"${s.replace(/["\\]/g, ' ')}"`;
+
+function similarQuery(item: ItemDetails) {
+  const collection = item.collections.find((c) => !/^(moviesandfilms|movies|opensource_movies)$/i.test(c)) ?? 'feature_films';
+  const subjects = item.subjects.slice(0, 3).map(quote).join(' OR ');
+  return `collection:${quote(collection)}${subjects ? ` AND subject:(${subjects})` : ''} AND -identifier:${quote(item.identifier)}`;
+}
+
+export default function TitlePage() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const { data: item, error, loading } = useAsync(() => getItem(id), [id]);
+  const inList = useLibrary((s) => !!s.myList[id]);
+  const progress = useLibrary((s) => s.progress[id]);
+
+  if (error) return <main className="page"><div className="empty">Couldn't load this title: {error.message}</div></main>;
+  if (loading || !item) return <main className="detail"><div className="detail-hero skeleton" /></main>;
+
+  const main = item.videos[0];
+  const runtime = item.runtime ?? formatDuration(main?.durationSec);
+  const resume = progress && item.videos.find((v) => v.file === progress.file);
+  const playTo = (file: string) => `/watch/${encodeURIComponent(id)}?f=${encodeURIComponent(file)}`;
+
+  return (
+    <main className="detail">
+      <div className="detail-hero">
+        <div className="hero-bg" style={{ backgroundImage: `url(${thumbUrl(id)})` }} />
+        <div className="hero-shade" />
+        <button className="back" onClick={() => navigate(-1)}>‹ Back</button>
+        <div className="detail-top">
+          <img className="detail-poster" src={thumbUrl(id)} alt="" />
+          <div className="detail-info">
+            <h1>{item.title}</h1>
+            <div className="meta">
+              {[item.year, runtime, item.videos.length > 1 ? `${item.videos.length} videos` : null, item.language].filter(Boolean).join(' · ')}
+            </div>
+            {item.creator && <div className="meta">By {item.creator}</div>}
+            <div className="actions">
+              {main ? (
+                <>
+                  {resume && <Link className="btn primary" to={playTo(resume.file)}>▶ Resume</Link>}
+                  <Link className={`btn ${resume ? '' : 'primary'}`} to={playTo(main.file)}>▶ {resume ? 'Play from start' : 'Play'}</Link>
+                </>
+              ) : (
+                <span className="notice">No browser-playable video in this item.</span>
+              )}
+              <button className="btn" onClick={() => library.toggleMyList({ identifier: id, title: item.title, year: item.year })}>
+                {inList ? '✓ In My List' : '+ My List'}
+              </button>
+              <button className="btn ghost" onClick={() => window.native ? window.native.openExternal(itemPageUrl(id)) : window.open(itemPageUrl(id))}>
+                archive.org ↗
+              </button>
+            </div>
+            {item.subjects.length > 0 && (
+              <div className="tags">
+                {item.subjects.slice(0, 8).map((s) => (
+                  <Link key={s} to={`/search?q=${encodeURIComponent(s)}`} className="tag">{s}</Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="detail-body">
+        {item.description && <p className="description">{item.description}</p>}
+
+        {item.videos.length > 1 && (
+          <section className="episodes">
+            <h2>Videos</h2>
+            <ol>
+              {item.videos.map((v, i) => (
+                <li key={v.file}>
+                  <Link to={playTo(v.file)}>
+                    <span className="ep-num">{i + 1}</span>
+                    <span className="ep-title">{v.title}</span>
+                    <span className="ep-dur">{formatDuration(v.durationSec)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        {item.license && <div className="license">License: <code>{item.license}</code></div>}
+      </div>
+
+      <div className="rows">
+        <QueryRow title="More like this" query={similarQuery(item)} sort="downloads desc" />
+      </div>
+    </main>
+  );
+}

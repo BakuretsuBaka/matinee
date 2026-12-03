@@ -1,0 +1,75 @@
+// Electron main process: owns the window and does all network I/O to archive.org
+// (several archive.org endpoints don't send CORS headers, so the renderer can't call them directly).
+const { app, BrowserWindow, ipcMain, net, shell } = require('electron');
+const path = require('node:path');
+
+const ALLOWED_HOSTS = /(^|\.)archive\.org$/;
+
+function assertAllowed(url) {
+  const u = new URL(url);
+  if (u.protocol !== 'https:' || !ALLOWED_HOSTS.test(u.hostname)) {
+    throw new Error(`Blocked request to ${u.hostname}`);
+  }
+}
+
+async function fetchArchive(url, as) {
+  assertAllowed(url);
+  const res = await net.fetch(url, { headers: { Accept: as === 'json' ? 'application/json' : '*/*' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+  return as === 'json' ? res.json() : res.text();
+}
+
+ipcMain.handle('ia:json', (_e, url) => fetchArchive(url, 'json'));
+ipcMain.handle('ia:text', (_e, url) => fetchArchive(url, 'text'));
+ipcMain.handle('app:openExternal', (_e, url) => {
+  assertAllowed(url);
+  return shell.openExternal(url);
+});
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1400,
+    height: 880,
+    minWidth: 900,
+    minHeight: 600,
+    backgroundColor: '#0b0b0f',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  // Links that would open new windows go to the system browser instead (archive.org only).
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    try { assertAllowed(url); shell.openExternal(url); } catch {}
+    return { action: 'deny' };
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  const route = process.env.MATINEE_ROUTE; // e.g. "/title/night_of_the_living_dead"
+  if (devUrl) win.loadURL(devUrl + (route ? `#${route}` : ''));
+  else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), route ? { hash: route } : undefined);
+
+  // Dev/CI helper: MATINEE_SCREENSHOT=out.png captures the window after a delay, then quits.
+  const shot = process.env.MATINEE_SCREENSHOT;
+  if (shot) {
+    win.webContents.on('console-message', (_e, level, msg) => level >= 2 && console.log('[renderer]', msg));
+    setTimeout(async () => {
+      const img = await win.webContents.capturePage();
+      require('node:fs').writeFileSync(shot, img.toPNG());
+      if (process.env.MATINEE_EVAL) console.log('[eval]', await win.webContents.executeJavaScript(process.env.MATINEE_EVAL));
+      app.quit();
+    }, Number(process.env.MATINEE_SCREENSHOT_DELAY ?? 6000));
+  }
+}
+
+app.whenReady().then(() => {
+  createWindow();
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+});
+
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
