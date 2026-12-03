@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { htmlToText, search, thumbUrl } from '../api/archive';
 import { useAsync } from '../hooks';
 import { useArtwork } from '../api/artwork';
+import { displayTitle } from '../api/titles';
 import { library, useLibrary } from '../store/library';
 
 /** Big featured banner: a random pick from this week's trending feature films. */
@@ -27,7 +28,7 @@ export default function Hero() {
       )}
       <div className="hero-shade" />
       <div className="hero-content">
-        <h1>{pick.title}</h1>
+        <h1 title={pick.title}>{displayTitle(pick.title)}</h1>
         <div className="meta">{[pick.year, ...(pick.subject?.slice(0, 3) ?? [])].filter(Boolean).join(' · ')}</div>
         <p>{blurb.length > 320 ? blurb.slice(0, 320).trimEnd() + '…' : blurb}</p>
         <div className="actions">

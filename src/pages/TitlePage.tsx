@@ -4,6 +4,7 @@ import DownloadButton from '../components/DownloadButton';
 import { QueryRow } from '../components/Row';
 import { formatDuration, useAsync } from '../hooks';
 import { useArtwork } from '../api/artwork';
+import { displayTitle } from '../api/titles';
 import { library, useLibrary } from '../store/library';
 
 const quote = (s: string) => `"${s.replace(/["\\]/g, ' ')}"`;
@@ -43,7 +44,7 @@ export default function TitlePage() {
         <div className="detail-top">
           <img className="detail-poster" src={art?.posterLarge ?? thumbUrl(id)} alt="" />
           <div className="detail-info">
-            <h1>{item.title}</h1>
+            <h1 title={item.title}>{displayTitle(item.title)}</h1>
             <div className="meta">
               {[item.year, runtime, item.videos.length > 1 ? `${item.videos.length} videos` : null, item.language].filter(Boolean).join(' · ')}
             </div>

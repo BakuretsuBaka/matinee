@@ -4,6 +4,7 @@ import { getItem, subtitleBlobUrl, vttBlobUrl, type ItemDetails } from '../api/a
 import { downloadKey, localVideoUrl, torrentStreamUrl, useDownloadMap, useDownloads } from '../api/downloads';
 import { useAsync } from '../hooks';
 import { library } from '../store/library';
+import { displayTitle } from '../api/titles';
 
 /** Item details from archive.org, or, when offline, rebuilt from this item's finished downloads. */
 async function loadItem(id: string): Promise<ItemDetails> {
@@ -229,7 +230,7 @@ export default function WatchPage() {
       <div className="player-top">
         <button className="btn ghost" onClick={() => navigate(-1)}>‹ Back</button>
         <div className="player-title">
-          {item?.title}
+          {item && displayTitle(item.title)}
           {item && item.videos.length > 1 && video && <span className="player-sub"> — {video.title}</span>}
         </div>
         {viaTorrent && <span className="via-torrent" title="Streaming over BitTorrent">via BitTorrent</span>}

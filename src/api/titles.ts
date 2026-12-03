@@ -6,12 +6,20 @@ export function cleanTitle(raw: string): { title: string; year?: number } {
   const yearMatch = t.match(/[([\s-]((?:18|19|20)\d{2})[)\]]?\s*$/) ?? t.match(/\(((?:18|19|20)\d{2})\)/);
   const year = yearMatch ? Number(yearMatch[1]) : undefined;
   t = t
+    // uploaders often append credits after the year: "Spellbound (1945) Director: … Starring … - Film Noir"
+    .replace(/(\((?:18|19|20)\d{2}\)).+$/, '$1')
+    .replace(/\s*[-–—|:,]?\s+(directed by|director:|dir\.|starring|cast:)\s.*$/i, ' ')
     .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ') // anything in brackets
     .replace(/\s[-–—|:]\s*(full (length )?(movie|film)|public domain|hd|colou?rized|restored|remastered).*$/i, ' ')
     .replace(/\s[-–—]\s*(18|19|20)\d{2}\s*$/, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   return { title: t || raw, year };
+}
+
+/** The title as shown in the UI: archive.org noise removed, year and credits shown separately. */
+export function displayTitle(raw: string): string {
+  return cleanTitle(raw).title;
 }
 
 /** Normalise for comparison: lowercase, no accents/punctuation/leading article, "&" → "and". */

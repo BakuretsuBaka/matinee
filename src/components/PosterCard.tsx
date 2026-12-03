@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { thumbUrl } from '../api/archive';
+import { displayTitle } from '../api/titles';
 import { useArtwork } from '../api/artwork';
 import { useInView } from '../hooks';
 
@@ -28,14 +29,14 @@ export default function PosterCard({ id, title, year, description, progress, to 
         ) : !failed ? (
           <img key="ia" src={thumbUrl(id)} alt="" loading="lazy" onError={() => setFailed(true)} />
         ) : (
-          <div className="poster-fallback">{title}</div>
+          <div className="poster-fallback">{displayTitle(title)}</div>
         )}
         {progress != null && (
           <div className="progress"><div style={{ width: `${Math.round(progress * 100)}%` }} /></div>
         )}
       </div>
       <div className="poster-meta">
-        <span className="poster-title">{title}</span>
+        <span className="poster-title" title={title}>{displayTitle(title)}</span>
         {year ? <span className="poster-year">{year}</span> : null}
       </div>
     </Link>

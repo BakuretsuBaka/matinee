@@ -61,7 +61,11 @@ button, select, input { font: inherit; color: inherit; }
 .hero-bg { position: absolute; inset: -40px; background: center/cover no-repeat; filter: blur(28px) brightness(.55) saturate(1.2); transform: scale(1.1); }
 .hero-shade { position: absolute; inset: 0; background: linear-gradient(to right, rgba(11,11,15,.95) 0%, rgba(11,11,15,.4) 55%, transparent), linear-gradient(to top, var(--bg) 0%, transparent 40%); }
 .hero-content { position: relative; z-index: 1; padding: 0 var(--gutter) 13vh; max-width: 640px; }
-.hero-content h1 { font-size: clamp(32px, 4.5vw, 64px); margin: 0 0 10px; line-height: 1.05; }
+.hero-content h1 {
+  font-size: clamp(32px, 4.5vw, 64px); margin: 0 0 10px; line-height: 1.05;
+  /* never more than 3 lines, so a long title can't climb up under the nav bar */
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+}
 .hero-content p { color: #d8d8de; line-height: 1.5; font-size: 16px; }
 .meta { color: var(--muted); font-size: 14px; margin: 6px 0; text-transform: capitalize; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; align-items: center; }
