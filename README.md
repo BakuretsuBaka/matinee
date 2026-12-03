@@ -19,7 +19,11 @@ Runs on macOS (Intel + Apple Silicon), Windows and Linux.
   pauses and restarts; downloaded titles play from disk (with subtitles) even with no internet.
   Optional **BitTorrent** in Settings (off / fallback if a direct download fails / prefer), using the `.torrent`
   archive.org publishes for each item (archive.org's servers are web seeds, so it works without other peers),
-  plus **Seed downloaded files** to share finished downloads while the app is open.
+  plus **Seed downloaded files** to share finished downloads while the app is open. Torrents download
+  sequentially (a partial download plays from the start).
+- **Streaming fallback:** with BitTorrent enabled, if streaming from archive.org fails or stalls for 20 s,
+  the player switches to streaming the same file over BitTorrent (seeking works; temporary cache is deleted
+  when you stop watching).
 - Posters and backdrops with **no setup**, from Wikidata + Wikimedia Commons: films are matched by IMDb ID when
   the archive.org description links one, otherwise by exact title + release year (±1). Portrait images become
   poster cards, wide stills become banner backdrops; anything uncertain keeps the archive.org thumbnail.

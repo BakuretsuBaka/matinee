@@ -43,6 +43,9 @@ export function useDownloadMap() {
 }
 
 export const localVideoUrl = (key: string) => `matinee-media://video/${encodeURIComponent(key)}`;
+/** Stream a file straight from the item's torrent (only works when BitTorrent is enabled in Settings). */
+export const torrentStreamUrl = (identifier: string, file: string) =>
+  `matinee-media://torrent/${encodeURIComponent(identifier)}/${file.split('/').map(encodeURIComponent).join('/')}`;
 export const localPosterUrl = (identifier: string) => `matinee-media://poster/${encodeURIComponent(identifier)}`;
 
 export async function startDownload(item: ItemDetails, video: Video) {

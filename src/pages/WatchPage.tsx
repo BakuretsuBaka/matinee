@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getItem, subtitleBlobUrl, vttBlobUrl, type ItemDetails } from '../api/archive';
-import { downloadKey, localVideoUrl, useDownloadMap, useDownloads } from '../api/downloads';
+import { downloadKey, localVideoUrl, torrentStreamUrl, useDownloadMap, useDownloads } from '../api/downloads';
 import { useAsync } from '../hooks';
 import { library } from '../store/library';
 
@@ -32,11 +32,15 @@ export default function WatchPage() {
   const navigate = useNavigate();
   const { data: item, error } = useAsync(() => loadItem(id), [id]);
   const downloads = useDownloadMap();
-  const downloadsLoaded = !!useDownloads() || !window.native?.downloads; // pick the source only once we know
+  const dlState = useDownloads();
+  const downloadsLoaded = !!dlState || !window.native?.downloads; // pick the source only once we know
+  const torrentEnabled = !!dlState && dlState.settings.torrentMode !== 'off';
   const videoRef = useRef<HTMLVideoElement>(null);
   const [chrome, setChrome] = useState(true);
   const [subs, setSubs] = useState<{ label: string; src: string; lang?: string }[]>([]);
   const [playError, setPlayError] = useState<string>();
+  const [viaTorrent, setViaTorrent] = useState(false);
+  const [notice, setNotice] = useState<string>();
 
   const index = Math.max(0, item?.videos.findIndex((v) => v.file === params.get('f')) ?? 0);
   const video = item?.videos[index];
@@ -44,7 +48,74 @@ export default function WatchPage() {
   // Play the downloaded copy when there is one (works offline, no buffering).
   const local = video ? downloads.get(downloadKey(id, video.file)) : undefined;
   const localDone = local?.status === 'done' ? local : undefined;
-  const src = video && downloadsLoaded ? (localDone ? localVideoUrl(localDone.key) : video.url) : undefined;
+  const src =
+    video && downloadsLoaded
+      ? localDone
+        ? localVideoUrl(localDone.key)
+        : viaTorrent
+          ? torrentStreamUrl(id, video.file)
+          : video.url
+      : undefined;
+  // Streaming from archive.org can fall back to BitTorrent (if enabled) when it fails or stalls.
+  const canFallback = torrentEnabled && !localDone && !viaTorrent;
+  const canFallbackRef = useRef(canFallback);
+  canFallbackRef.current = canFallback;
+
+  useEffect(() => {
+    setViaTorrent(false);
+    setNotice(undefined);
+  }, [id, video?.file]);
+
+  // Leaving a BitTorrent stream: let the main process drop the torrent and its temporary cache.
+  useEffect(() => {
+    if (!viaTorrent) return;
+    return () => {
+      window.native?.downloads?.streamStop(id);
+    };
+  }, [viaTorrent, id]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(undefined), 7000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  // Watch the archive.org stream: error, no start within 20 s, or buffering for 20 s → BitTorrent.
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || !src || !canFallback) return;
+    let started = false;
+    let waitingSince: number | undefined;
+    const fallback = (why: string) => {
+      setPlayError(undefined);
+      setNotice(`archive.org ${why}, so this is now streaming via BitTorrent.`);
+      setViaTorrent(true);
+    };
+    const onError = () => fallback('streaming failed');
+    const onPlaying = () => {
+      started = true;
+      waitingSince = undefined;
+    };
+    const onWaiting = () => {
+      waitingSince ??= Date.now();
+    };
+    const startTimer = setTimeout(() => !started && el.readyState < 3 && fallback("didn't start"), 20000);
+    const stallTimer = setInterval(() => {
+      if (waitingSince && !el.paused && Date.now() - waitingSince > 20000) fallback('kept buffering');
+    }, 2000);
+    el.addEventListener('error', onError);
+    el.addEventListener('playing', onPlaying);
+    el.addEventListener('waiting', onWaiting);
+    el.addEventListener('stalled', onWaiting);
+    return () => {
+      clearTimeout(startTimer);
+      clearInterval(stallTimer);
+      el.removeEventListener('error', onError);
+      el.removeEventListener('playing', onPlaying);
+      el.removeEventListener('waiting', onWaiting);
+      el.removeEventListener('stalled', onWaiting);
+    };
+  }, [src, canFallback]);
 
   // Load subtitles (converted to WebVTT blobs).
   useEffect(() => {
@@ -89,7 +160,14 @@ export default function WatchPage() {
       save();
       if (next) navigate(`/watch/${encodeURIComponent(id)}?f=${encodeURIComponent(next.file)}`, { replace: true });
     };
-    const onError = () => setPlayError('This video could not be played. The file may be in a format Chromium cannot decode.');
+    const onError = () => {
+      if (canFallbackRef.current) return; // the fallback watcher switches to BitTorrent instead
+      setPlayError(
+        viaTorrent
+          ? 'This video could not be played over BitTorrent either.'
+          : 'This video could not be played. The file may be in a format Chromium cannot decode.',
+      );
+    };
     el.addEventListener('loadedmetadata', onLoaded);
     el.addEventListener('pause', save);
     el.addEventListener('ended', onEnded);
@@ -102,6 +180,7 @@ export default function WatchPage() {
       el.removeEventListener('ended', onEnded);
       el.removeEventListener('error', onError);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item, video, next, id, navigate, src]);
 
   // Auto-hide the overlay after the mouse stops moving.
@@ -153,6 +232,7 @@ export default function WatchPage() {
           {item?.title}
           {item && item.videos.length > 1 && video && <span className="player-sub"> — {video.title}</span>}
         </div>
+        {viaTorrent && <span className="via-torrent" title="Streaming over BitTorrent">via BitTorrent</span>}
         {next && (
           <button className="btn" onClick={() => navigate(`/watch/${encodeURIComponent(id)}?f=${encodeURIComponent(next.file)}`, { replace: true })}>
             Next ›
@@ -160,6 +240,7 @@ export default function WatchPage() {
         )}
       </div>
       {playError && <div className="player-error">{playError}</div>}
+      {notice && <div className="player-notice">{notice}</div>}
     </div>
   );
 }

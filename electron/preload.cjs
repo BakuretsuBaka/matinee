@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('native', {
     chooseFolder: () => ipcRenderer.invoke('downloads:chooseFolder'),
     openFolder: () => ipcRenderer.invoke('downloads:openFolder'),
     readSubtitle: (key, i) => ipcRenderer.invoke('downloads:readSubtitle', key, i),
+    streamStop: (identifier) => ipcRenderer.invoke('downloads:streamStop', identifier),
     onChange: (cb) => {
       const listener = (_e, s) => cb(s);
       ipcRenderer.on('downloads:changed', listener);

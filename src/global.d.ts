@@ -73,6 +73,7 @@ declare global {
         chooseFolder: () => Promise<DownloadSettings>;
         openFolder: () => Promise<string>;
         readSubtitle: (key: string, index: number) => Promise<string>;
+        streamStop: (identifier: string) => Promise<void>;
         onChange: (cb: (s: DownloadState) => void) => () => void;
       };
       openExternal: (url: string) => Promise<void>;

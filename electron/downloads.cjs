@@ -17,6 +17,8 @@ const { Readable } = require('node:stream');
 const IA = 'https://archive.org';
 const MAX_ACTIVE = 2;
 const STALL_MS = 90_000; // torrent with no progress for this long counts as failed (lets "prefer" fall back)
+const t0 = Date.now();
+const debug = (...a) => process.env.MATINEE_DEBUG && console.log(`[dl +${((Date.now() - t0) / 1000).toFixed(1)}s]`, ...a);
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'matinee-media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
@@ -122,6 +124,7 @@ async function run(rec) {
     for (const method of order) {
       if (ctrl.signal.aborted) return;
       rec.method = method;
+      debug('try', method, rec.key);
       emit();
       try {
         if (method === 'http') await httpDownload(rec, ctrl.signal);
@@ -138,6 +141,7 @@ async function run(rec) {
     rec.status = 'error';
     rec.error = lastErr?.message ?? 'Download failed';
   } finally {
+    debug('run end', rec.key, rec.status);
     active.delete(rec.key);
     delete rec.speed;
     saveIndex(true);
@@ -167,6 +171,7 @@ async function httpDownload(rec, signal) {
   const part = `${dest}.part`;
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   let start = fs.existsSync(part) ? fs.statSync(part).size : 0;
+  debug('http fetch start', rec.key, 'from', start);
   const res = await net.fetch(`${IA}/download/${encodeURIComponent(rec.identifier)}/${rec.file.split('/').map(encodeURIComponent).join('/')}`, {
     headers: start ? { Range: `bytes=${start}-` } : {},
     signal,
@@ -176,6 +181,7 @@ async function httpDownload(rec, signal) {
     fs.renameSync(part, dest);
     return;
   }
+  debug('http response', res.status);
   if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
   if (res.status === 200) start = 0; // server ignored the Range header: start over
   const length = Number(res.headers.get('content-length')) || 0;
@@ -214,6 +220,7 @@ function getClient() {
         if (request === 'fs-native-extensions') throw new Error('fs-native-extensions disabled under Electron');
         return load.call(this, request, ...rest);
       };
+      if (process.env.MATINEE_TEST_TORRENT_BROKEN) throw new Error('dlopen: incompatible architecture (simulated)');
       const { default: WebTorrent } = await import('webtorrent');
       const client = new WebTorrent({ natUpnp: settings.seed, natPmp: settings.seed });
       client.on('error', (e) => console.warn('[torrent]', e.message));
@@ -224,6 +231,9 @@ function getClient() {
 }
 
 const torrents = new Map(); // identifier → Promise<Torrent>
+const streaming = new Set(); // identifiers currently being streamed over BitTorrent by the player
+/** Temporary storage for torrents used only for streaming (deleted when playback stops / on quit). */
+const streamRoot = () => path.join(app.getPath('temp'), 'matinee-stream');
 
 async function torrentFile(identifier) {
   const cache = path.join(userFile('torrents'), `${identifier}.torrent`);
@@ -244,7 +254,9 @@ function getTorrent(identifier, root) {
       const client = await getClient();
       const buf = await torrentFile(identifier);
       return new Promise((resolve, reject) => {
-        const t = client.add(buf, { path: root, deselect: true });
+        // Sequential: pieces arrive in order, so a partly downloaded film plays from the start, and
+        // streamed playback reads ahead of the playhead (seeks get priority automatically).
+        const t = client.add(buf, { path: root, deselect: true, strategy: 'sequential' });
         t.once('ready', () => resolve(t));
         t.once('error', reject);
       });
@@ -293,6 +305,12 @@ async function torrentDownload(rec, signal) {
   if (signal.aborted) return releaseTorrentIfIdle(rec.identifier, rec.key);
   // Wait until the file's bytes are flushed to disk before treating it as done.
   await new Promise((r) => setTimeout(r, 500));
+  // The torrent may have been started by the player (stored in the streaming cache): copy it over.
+  if (path.resolve(t.path) !== path.resolve(rec.root)) {
+    const dest = absPath(rec);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(path.join(t.path, ...f.path.split(/[/\\]/)), dest);
+  }
 }
 
 /** Drop the torrent from the client when nothing in it is downloading or seeding (ignoring `exceptKey`). */
@@ -305,12 +323,14 @@ async function releaseTorrentIfIdle(identifier, exceptKey) {
       r.key !== exceptKey &&
       ((active.has(r.key) && r.method === 'torrent') || (r.status === 'done' && shouldSeed())),
   );
-  if (busy) return;
+  if (busy || streaming.has(identifier)) return;
   torrents.delete(identifier);
   try {
     const t = await p;
     const client = await getClient();
-    await new Promise((r) => client.remove(t, { destroyStore: false }, r));
+    // Only a streaming-cache torrent may delete its data; download folders are never touched here.
+    const isCache = path.resolve(t.path) === path.resolve(streamRoot());
+    await new Promise((r) => client.remove(t, { destroyStore: isCache }, r));
   } catch {}
   cleanupTorrentLeftovers(identifier);
 }
@@ -405,6 +425,7 @@ async function fetchToFile(url, dest) {
 }
 
 async function finish(rec) {
+  debug('finish', rec.key);
   for (const s of rec.subtitles ?? []) {
     const dest = absPath(rec, s.file);
     if (!fs.existsSync(dest)) {
@@ -545,6 +566,44 @@ function serveFile(file, request) {
   });
 }
 
+/** Stream a file straight out of an item's torrent (player fallback when archive.org streaming fails). */
+async function serveTorrentStream(identifier, file, request) {
+  if (settings.torrentMode === 'off') return new Response('BitTorrent is off', { status: 403 });
+  if (!SAFE_ID.test(identifier)) return new Response('Bad identifier', { status: 400 });
+  streaming.add(identifier);
+  const t = await getTorrent(identifier, streamRoot());
+  const f = t.files.find((x) => x.path.replace(/\\/g, '/') === `${t.name}/${safeRel(file)}`);
+  if (!f) return new Response('File is not in the torrent', { status: 404 });
+  f.select();
+  const size = f.length;
+  const type = MIME[path.extname(f.name).toLowerCase()] ?? 'application/octet-stream';
+  const m = /bytes=(\d*)-(\d*)/.exec(request.headers.get('range') ?? '');
+  let start = 0;
+  let end = size - 1;
+  if (m) {
+    start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+    end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+  }
+  debug('torrent stream', identifier, file, start, end);
+  return new Response(f.stream({ start, end }), {
+    status: m ? 206 : 200,
+    headers: {
+      'Content-Type': type,
+      'Content-Length': String(end - start + 1),
+      'Accept-Ranges': 'bytes',
+      ...(m ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}),
+    },
+  });
+}
+
+/** Player left a torrent stream: drop the torrent (and its cache) unless a download/seed still uses it. */
+async function stopStream(identifier) {
+  if (!streaming.delete(identifier)) return;
+  await releaseTorrentIfIdle(identifier);
+  emit();
+}
+
 function registerProtocol() {
   // matinee-media://video/<encoded key>   matinee-media://poster/<identifier>
   protocol.handle('matinee-media', (request) => {
@@ -552,6 +611,10 @@ function registerProtocol() {
       const u = new URL(request.url);
       const name = decodeURIComponent(u.pathname.slice(1));
       let file;
+      if (u.hostname === 'torrent') {
+        const [identifier, ...rest] = name.split('/');
+        return serveTorrentStream(identifier, rest.join('/'), request).catch((e) => new Response(String(e.message), { status: 502 }));
+      }
       if (u.hostname === 'video') {
         const rec = index[name];
         if (rec?.status === 'done') file = absPath(rec);
@@ -571,6 +634,7 @@ function registerProtocol() {
 
 function initDownloads() {
   loadState();
+  fs.rmSync(streamRoot(), { recursive: true, force: true }); // leftovers from a crash
   registerProtocol();
   ipcMain.handle('downloads:list', () => listState());
   ipcMain.handle('downloads:add', (_e, payload) => add(payload));
@@ -583,6 +647,7 @@ function initDownloads() {
     fs.mkdirSync(settings.downloadDir, { recursive: true });
     return shell.openPath(settings.downloadDir);
   });
+  ipcMain.handle('downloads:streamStop', (_e, identifier) => stopStream(String(identifier)));
   ipcMain.handle('downloads:readSubtitle', (_e, key, i) => {
     const rec = index[key];
     const s = rec?.subtitles?.[i];
@@ -600,6 +665,7 @@ async function shutdownDownloads() {
     const client = await clientPromise.catch(() => null);
     await new Promise((r) => (client ? client.destroy(r) : r()));
   }
+  fs.rmSync(streamRoot(), { recursive: true, force: true });
 }
 
 module.exports = { initDownloads, shutdownDownloads };

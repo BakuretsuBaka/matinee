@@ -55,7 +55,8 @@
         "releaseType": "draft"
       }
     ],
-    "npmRebuild": false
+    "npmRebuild": false,
+    "beforePack": "./build/before-pack.cjs"
   },
   "dependencies": {
     "electron-updater": "^6.3.9",

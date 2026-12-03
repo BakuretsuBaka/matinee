@@ -148,6 +148,9 @@ button, select, input { font: inherit; color: inherit; }
 .mac .player-top { padding-left: 90px; }
 .player.idle .player-top { opacity: 0; pointer-events: none; }
 .player.idle { cursor: none; }
+.via-torrent { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: rgba(232,176,74,.18); color: var(--accent); white-space: nowrap; }
+.player-notice { position: absolute; top: 76px; left: 50%; transform: translateX(-50%); padding: 10px 16px; border-radius: 8px;
+  background: rgba(20,20,26,.92); border: 1px solid #34343f; font-size: 14px; color: var(--fg); max-width: calc(100vw - 48px); text-align: center; }
 .player-title { flex: 1; font-weight: 700; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player-sub { font-weight: 400; color: var(--muted); }
 .player-error, .player-msg { position: absolute; inset: 0; display: grid; place-content: center; gap: 16px; text-align: center; color: var(--muted); padding: 40px; }
