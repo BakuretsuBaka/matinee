@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { htmlToText, search, thumbUrl } from '../api/archive';
 import { useAsync } from '../hooks';
-import { backdropUrl, posterUrl, useArtwork } from '../api/tmdb';
+import { useArtwork } from '../api/artwork';
 import { library, useLibrary } from '../store/library';
 
 /** Big featured banner: a random pick from this week's trending feature films. */
@@ -21,7 +21,7 @@ export default function Hero() {
   return (
     <div className={`hero ${art?.backdrop ? 'has-backdrop' : ''}`}>
       {art?.backdrop ? (
-        <div className="hero-backdrop" style={{ backgroundImage: `url(${backdropUrl(art.backdrop)})` }} />
+        <div className="hero-backdrop" style={{ backgroundImage: `url(${art.backdrop})` }} />
       ) : (
         <div className="hero-bg" style={{ backgroundImage: `url(${thumbUrl(pick.identifier)})` }} />
       )}
@@ -39,7 +39,7 @@ export default function Hero() {
         </div>
       </div>
       {!art?.backdrop && (
-        <img className="hero-poster" src={art?.poster ? posterUrl(art.poster, 'w500') : thumbUrl(pick.identifier)} alt="" />
+        <img className="hero-poster" src={art?.posterLarge ?? thumbUrl(pick.identifier)} alt="" />
       )}
     </div>
   );

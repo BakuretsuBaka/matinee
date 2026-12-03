@@ -21,6 +21,29 @@ async function fetchArchive(url, as) {
 
 ipcMain.handle('ia:json', (_e, url) => fetchArchive(url, 'json'));
 
+// Wikidata / Wikimedia Commons (keyless artwork lookup). Wikimedia asks API clients to send a
+// descriptive User-Agent.
+const WIKI_HOSTS = new Set(['query.wikidata.org', 'commons.wikimedia.org']);
+ipcMain.handle('wiki:json', async (_e, url, form) => {
+  const u = new URL(url);
+  if (u.protocol !== 'https:' || !WIKI_HOSTS.has(u.hostname)) throw new Error(`Blocked request to ${u.hostname}`);
+  const body = form ? new URLSearchParams(form).toString() : undefined; // long SPARQL queries go as POST
+  const res = await net.fetch(u.toString(), {
+    method: body ? 'POST' : 'GET',
+    body,
+    headers: {
+      ...(body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+      Accept: u.hostname === 'query.wikidata.org' ? 'application/sparql-results+json' : 'application/json',
+      'User-Agent': `Matinee/${app.getVersion()} (desktop app for archive.org films; Electron)`,
+    },
+  });
+  if (!res.ok) {
+    if (process.env.MATINEE_DEBUG) console.log("[wiki]", res.status, u.hostname, res.headers.get("retry-after"), (await res.text()).slice(0, 300));
+    throw new Error(`Wikimedia HTTP ${res.status}`);
+  }
+  return res.json();
+});
+
 // TMDb (artwork lookup). The renderer passes only an API path + params; the host is fixed here.
 // Accepts either a v3 API key or a v4 read-access token (JWT, starts with "eyJ").
 ipcMain.handle('tmdb:json', async (_e, apiPath, params, key) => {

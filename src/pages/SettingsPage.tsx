@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { artworkCacheSize, clearArtworkCache, testTmdbKey, tmdbSettings, useTmdbKey } from '../api/tmdb';
+import { artworkCacheStats, clearArtworkCache } from '../api/artwork';
+import { testTmdbKey, tmdbSettings, useTmdbKey } from '../api/tmdb';
 
 const TMDB_SIGNUP = 'https://www.themoviedb.org/settings/api';
 
@@ -8,12 +9,12 @@ export default function SettingsPage() {
   const [draft, setDraft] = useState(savedKey ?? '');
   const [show, setShow] = useState(false);
   const [status, setStatus] = useState<{ kind: 'ok' | 'error' | 'busy'; text: string }>();
-  const [cacheInfo, setCacheInfo] = useState(artworkCacheSize);
+  const [cacheInfo, setCacheInfo] = useState(artworkCacheStats);
 
   const save = async () => {
     tmdbSettings.setKey(draft);
-    setCacheInfo(artworkCacheSize());
-    if (!draft.trim()) return setStatus({ kind: 'ok', text: 'Key removed. Using archive.org thumbnails.' });
+    setCacheInfo(artworkCacheStats());
+    if (!draft.trim()) return setStatus({ kind: 'ok', text: 'Key removed. Using Wikidata artwork.' });
     setStatus({ kind: 'busy', text: 'Checking key…' });
     try {
       await testTmdbKey();
@@ -28,14 +29,16 @@ export default function SettingsPage() {
       <div className="page-head"><h1>Settings</h1></div>
 
       <section className="settings-card">
-        <h2>Artwork from TMDb</h2>
+        <h2>Artwork</h2>
         <p>
-          Matinee can show proper posters and wide backdrops from The Movie Database (TMDb) instead of archive.org
-          thumbnails. It matches films by IMDb ID when the archive.org page has one, otherwise by title and year, and
-          keeps the archive.org image when it isn't sure.
+          Posters and backdrops come from <strong>Wikidata and Wikimedia Commons</strong> automatically, with no setup.
+          Films are matched by IMDb ID when the archive.org page links one, otherwise by exact title and year; anything
+          uncertain keeps the archive.org thumbnail.
         </p>
+        <h3>Optional: TMDb</h3>
         <p>
-          Get a free API key at{' '}
+          For better coverage you can add a key from The Movie Database (TMDb). Matinee then tries TMDb first and
+          falls back to Wikidata. Get a key at{' '}
           <a className="link" href={TMDB_SIGNUP} onClick={(e) => { e.preventDefault(); window.open(TMDB_SIGNUP); }}>
             themoviedb.org → Settings → API
           </a>
@@ -56,12 +59,19 @@ export default function SettingsPage() {
         </div>
         {status && <div className={`status ${status.kind}`}>{status.text}</div>}
         <div className="cache-row">
-          <span>{cacheInfo.total ? `${cacheInfo.matched} of ${cacheInfo.total} looked-up titles matched.` : 'No titles looked up yet.'}</span>
-          <button className="btn ghost small" onClick={() => { clearArtworkCache(); setCacheInfo(artworkCacheSize()); }}>
+          <span>
+            {cacheInfo.total
+              ? `${cacheInfo.matched} of ${cacheInfo.total} titles have ${cacheInfo.source === 'tmdb' ? 'TMDb' : 'Wikidata'} artwork so far.`
+              : 'No titles looked up yet.'}
+          </span>
+          <button className="btn ghost small" onClick={() => { clearArtworkCache(); setCacheInfo(artworkCacheStats()); }}>
             Clear artwork cache
           </button>
         </div>
-        <p className="attribution">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+        <p className="attribution">
+          Images from Wikimedia Commons are used under their individual licences (mostly public domain).
+          This product uses the TMDB API but is not endorsed or certified by TMDB.
+        </p>
       </section>
 
       <section className="settings-card">

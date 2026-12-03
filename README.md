@@ -15,9 +15,11 @@ Runs on macOS (Intel + Apple Silicon), Windows and Linux.
 - Player: picks the best browser-playable rendition (H.264 MP4), converts `.srt` subtitles to WebVTT,
   resumes where you left off, auto-advances to the next part, keyboard shortcuts (space/k, ←/→, f, m, Esc)
 - "My List" and "Continue watching", stored locally
-- Optional posters and backdrops from [TMDb](https://www.themoviedb.org): paste a free API key in **Settings (⚙)**.
-  Films are matched by IMDb ID when the archive.org description links one, otherwise by title + year
-  (strict: exact title, year within ±1); anything uncertain keeps the archive.org thumbnail. Matches are cached locally.
+- Posters and backdrops with **no setup**, from Wikidata + Wikimedia Commons: films are matched by IMDb ID when
+  the archive.org description links one, otherwise by exact title + release year (±1). Portrait images become
+  poster cards, wide stills become banner backdrops; anything uncertain keeps the archive.org thumbnail.
+  Optionally add a [TMDb](https://www.themoviedb.org) key in **Settings (⚙)** for better coverage (TMDb first,
+  Wikidata as fallback). Matches are cached locally.
 
 ## Develop
 
@@ -54,7 +56,9 @@ a Developer ID certificate.
 | archive.org API client (search, metadata, file selection, subtitles) | `src/api/archive.ts` |
 | Home-screen rows / browse categories (each is a saved search) | `src/api/catalog.ts` |
 | My List + watch progress | `src/store/library.ts` |
-| TMDb artwork matching + cache | `src/api/tmdb.ts` |
+| Artwork cache + source selection | `src/api/artwork.ts` |
+| Wikidata / Commons artwork (default, keyless) | `src/api/wikidata.ts` |
+| TMDb artwork (optional key) | `src/api/tmdb.ts` |
 | Electron main process; all network calls go through it, restricted to `*.archive.org` | `electron/main.cjs` |
 
 APIs used: `advancedsearch.php` (search), `/metadata/{id}` (files + details), `/services/img/{id}` (thumbnails),
@@ -73,4 +77,5 @@ saves a screenshot after a few seconds and quits.
 
 ---
 
+Artwork from Wikimedia Commons is used under each file's licence (mostly public domain).
 This product uses the TMDB API but is not endorsed or certified by TMDB.

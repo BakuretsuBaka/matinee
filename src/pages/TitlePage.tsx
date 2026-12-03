@@ -2,7 +2,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getItem, itemPageUrl, thumbUrl, type ItemDetails } from '../api/archive';
 import { QueryRow } from '../components/Row';
 import { formatDuration, useAsync } from '../hooks';
-import { backdropUrl, posterUrl, useArtwork } from '../api/tmdb';
+import { useArtwork } from '../api/artwork';
 import { library, useLibrary } from '../store/library';
 
 const quote = (s: string) => `"${s.replace(/["\\]/g, ' ')}"`;
@@ -33,14 +33,14 @@ export default function TitlePage() {
     <main className="detail">
       <div className={`detail-hero ${art?.backdrop ? 'has-backdrop' : ''}`}>
         {art?.backdrop ? (
-          <div className="hero-backdrop" style={{ backgroundImage: `url(${backdropUrl(art.backdrop)})` }} />
+          <div className="hero-backdrop" style={{ backgroundImage: `url(${art.backdrop})` }} />
         ) : (
           <div className="hero-bg" style={{ backgroundImage: `url(${thumbUrl(id)})` }} />
         )}
         <div className="hero-shade" />
         <button className="back" onClick={() => navigate(-1)}>‹ Back</button>
         <div className="detail-top">
-          <img className="detail-poster" src={art?.poster ? posterUrl(art.poster, 'w500') : thumbUrl(id)} alt="" />
+          <img className="detail-poster" src={art?.posterLarge ?? thumbUrl(id)} alt="" />
           <div className="detail-info">
             <h1>{item.title}</h1>
             <div className="meta">
