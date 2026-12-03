@@ -37,6 +37,7 @@ jobs:
         run: npm run ${{ matrix.script }} -- --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false # unsigned builds until signing certs are added
+          VITE_TMDB_TOKEN: ${{ secrets.TMDB_READ_TOKEN }} # optional; builds fall back to Wikidata artwork without it
 
       - uses: actions/upload-artifact@v4
         with:

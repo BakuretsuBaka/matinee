@@ -34,6 +34,13 @@ export const tmdbSettings = {
   },
 };
 
+/** Token baked in at build time (VITE_TMDB_TOKEN from .env.local or the CI secret). */
+const BUILT_IN_KEY = (import.meta.env.VITE_TMDB_TOKEN as string | undefined)?.trim() || undefined;
+export const hasBuiltInTmdbKey = !!BUILT_IN_KEY;
+
+/** The key actually used: one saved in Settings wins, otherwise the built-in one. */
+export const effectiveTmdbKey = () => settings.tmdbKey ?? BUILT_IN_KEY;
+
 export function useTmdbKey() {
   return useSyncExternalStore(tmdbSettings.subscribe, () => settings.tmdbKey);
 }
@@ -45,7 +52,7 @@ let inFlight = 0;
 const waiting: (() => void)[] = [];
 
 async function api<T>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
-  const key = settings.tmdbKey;
+  const key = effectiveTmdbKey();
   if (!key) throw new Error('No TMDb API key set');
   if (!window.native) throw new Error('TMDb lookups need the desktop app');
   if (inFlight >= MAX_IN_FLIGHT) await new Promise<void>((r) => waiting.push(r));

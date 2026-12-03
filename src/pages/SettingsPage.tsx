@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { artworkCacheStats, clearArtworkCache } from '../api/artwork';
-import { testTmdbKey, tmdbSettings, useTmdbKey } from '../api/tmdb';
+import { hasBuiltInTmdbKey, testTmdbKey, tmdbSettings, useTmdbKey } from '../api/tmdb';
 
 const TMDB_SIGNUP = 'https://www.themoviedb.org/settings/api';
 
@@ -14,7 +14,8 @@ export default function SettingsPage() {
   const save = async () => {
     tmdbSettings.setKey(draft);
     setCacheInfo(artworkCacheStats());
-    if (!draft.trim()) return setStatus({ kind: 'ok', text: 'Key removed. Using Wikidata artwork.' });
+    if (!draft.trim())
+      return setStatus({ kind: 'ok', text: hasBuiltInTmdbKey ? 'Key removed. Using the built-in TMDb key.' : 'Key removed. Using Wikidata artwork.' });
     setStatus({ kind: 'busy', text: 'Checking key…' });
     try {
       await testTmdbKey();
@@ -35,7 +36,13 @@ export default function SettingsPage() {
           Films are matched by IMDb ID when the archive.org page links one, otherwise by exact title and year; anything
           uncertain keeps the archive.org thumbnail.
         </p>
-        <h3>Optional: TMDb</h3>
+        <h3>{hasBuiltInTmdbKey ? 'TMDb' : 'Optional: TMDb'}</h3>
+        {hasBuiltInTmdbKey && (
+          <p className="status ok">
+            This build includes a TMDb key, so TMDb artwork is already on (Wikidata fills the gaps). You only need the
+            field below to use a different key.
+          </p>
+        )}
         <p>
           For better coverage you can add a key from The Movie Database (TMDb). Matinee then tries TMDb first and
           falls back to Wikidata. Get a key at{' '}

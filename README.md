@@ -21,6 +21,16 @@ Runs on macOS (Intel + Apple Silicon), Windows and Linux.
   Optionally add a [TMDb](https://www.themoviedb.org) key in **Settings (⚙)** for better coverage (TMDb first,
   Wikidata as fallback). Matches are cached locally.
 
+## TMDb token (optional)
+
+Builds can include a TMDb API Read Access Token so TMDb artwork is on by default (Wikidata fills gaps):
+
+- Local builds: put `VITE_TMDB_TOKEN=...` in `.env.local` (git-ignored).
+- GitHub builds: store it as the repo secret `TMDB_READ_TOKEN`.
+
+The token is readable by anyone who has the built app, so only use a read-only token you're happy to share
+that way. A key pasted in Settings overrides the built-in one.
+
 ## Develop
 
 Requires Node.js 20+.

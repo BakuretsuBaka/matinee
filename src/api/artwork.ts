@@ -5,7 +5,7 @@
 // Results (including misses) are cached in localStorage so each item is looked up once per source.
 import { useEffect, useState } from 'react';
 import { findImdbId } from './archive';
-import { lookupTmdb, tmdbSettings, useTmdbKey } from './tmdb';
+import { effectiveTmdbKey, lookupTmdb, useTmdbKey } from './tmdb';
 import { lookupWikidata } from './wikidata';
 
 export interface Artwork {
@@ -49,7 +49,7 @@ function persist() {
 const pending = new Map<string, Promise<Artwork | null>>();
 
 /** Cache entries are per source, so adding/removing a TMDb key doesn't reuse the other source's misses. */
-const currentSource = () => (tmdbSettings.get().tmdbKey ? 'tmdb' : 'wikidata');
+const currentSource = () => (effectiveTmdbKey() ? 'tmdb' : 'wikidata');
 const cacheKey = (id: string) => `${currentSource()}:${id}`;
 
 export function clearArtworkCache() {
