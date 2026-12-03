@@ -1,5 +1,6 @@
 import { Route, Routes, useLocation } from 'react-router-dom';
 import NavBar from './components/NavBar';
+import UpdateBanner from './components/UpdateBanner';
 import Home from './pages/Home';
 import ChannelPage from './pages/ChannelPage';
 import SearchPage from './pages/SearchPage';
@@ -23,6 +24,7 @@ export default function App() {
         <Route path="/title/:id" element={<TitlePage />} />
         <Route path="/watch/:id" element={<WatchPage />} />
       </Routes>
+      {!isPlayer && <UpdateBanner />}
     </div>
   );
 }

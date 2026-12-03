@@ -1,22 +1,52 @@
 name: Build
 
+# Every push to main becomes a release (version 0.1.<run number>) that installed apps auto-update to.
+# Pull requests and manual runs only build and upload artifacts.
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: write # needed to attach installers to a GitHub Release on tag pushes
+  contents: write # create releases and upload installers
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: Work out version
+        run: |
+          base=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
+          echo "version=$base.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Create draft release
+        if: steps.v.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          V: ${{ steps.v.outputs.version }}
+        run: gh release create "v$V" --repo "$GITHUB_REPOSITORY" --draft --title "Matinee $V" --generate-notes --target "$GITHUB_SHA"
+
   build:
+    needs: prepare
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
-          - os: macos-latest   # builds both x64 (Intel) and arm64 (Apple Silicon)
+          - os: macos-latest # builds both x64 (Intel) and arm64 (Apple Silicon)
             script: dist:mac
           - os: windows-latest
             script: dist:win
@@ -33,11 +63,14 @@ jobs:
 
       - run: npm ci
 
+      - name: Set version
+        run: npm version ${{ needs.prepare.outputs.version }} --no-git-tag-version --allow-same-version
+
       - name: Build installers
-        run: npm run ${{ matrix.script }} -- --publish never
+        run: npm run ${{ matrix.script }} -- --publish ${{ needs.prepare.outputs.release == 'true' && 'always' || 'never' }}
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: false # unsigned builds until signing certs are added
-          VITE_TMDB_TOKEN: ${{ secrets.TMDB_READ_TOKEN }} # optional; builds fall back to Wikidata artwork without it
 
       - uses: actions/upload-artifact@v4
         with:
@@ -50,16 +83,13 @@ jobs:
             release/*.deb
           if-no-files-found: error
 
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+  publish:
+    needs: [prepare, build]
+    if: needs.prepare.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-          merge-multiple: true
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: artifacts/*
-          draft: true
+      - name: Publish release (installed apps pick it up from here)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          V: ${{ needs.prepare.outputs.version }}
+        run: gh release edit "v$V" --repo "$GITHUB_REPOSITORY" --draft=false --latest

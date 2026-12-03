@@ -2,6 +2,7 @@
 // API key in Settings. Returns full image URLs in the shared Artwork shape (see artwork.ts).
 import { useSyncExternalStore } from 'react';
 import type { Artwork, ArtworkQuery } from './artwork';
+import { DEFAULT_TMDB_TOKEN } from '../config';
 import { cleanTitle, normTitle } from './titles';
 
 // ---------- Settings (API key) ----------
@@ -34,8 +35,8 @@ export const tmdbSettings = {
   },
 };
 
-/** Token baked in at build time (VITE_TMDB_TOKEN from .env.local or the CI secret). */
-const BUILT_IN_KEY = (import.meta.env.VITE_TMDB_TOKEN as string | undefined)?.trim() || undefined;
+/** Built-in token: a VITE_TMDB_TOKEN build variable if set, otherwise the one in config.ts. */
+const BUILT_IN_KEY = (import.meta.env.VITE_TMDB_TOKEN as string | undefined)?.trim() || DEFAULT_TMDB_TOKEN || undefined;
 export const hasBuiltInTmdbKey = !!BUILT_IN_KEY;
 
 /** The key actually used: one saved in Settings wins, otherwise the built-in one. */

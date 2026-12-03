@@ -2,6 +2,7 @@
 // (several archive.org endpoints don't send CORS headers, so the renderer can't call them directly).
 const { app, BrowserWindow, ipcMain, net, shell } = require('electron');
 const path = require('node:path');
+const { initUpdater } = require('./updater.cjs');
 
 const ALLOWED_HOSTS = /(^|\.)archive\.org$/;
 
@@ -114,6 +115,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  initUpdater();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

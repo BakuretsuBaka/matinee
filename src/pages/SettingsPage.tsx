@@ -1,6 +1,22 @@
 import { useState } from 'react';
+import type { UpdateStatus } from '../global';
 import { artworkCacheStats, clearArtworkCache } from '../api/artwork';
+import { useUpdateStatus } from '../updates';
 import { hasBuiltInTmdbKey, testTmdbKey, tmdbSettings, useTmdbKey } from '../api/tmdb';
+
+function updateText(u?: UpdateStatus) {
+  if (!u) return 'Updates are only available in the desktop app.';
+  const v = `Version ${u.current}`;
+  switch (u.state) {
+    case 'disabled': return `${v} (development build; updates off)`;
+    case 'checking': return `${v}. Checking…`;
+    case 'none': return `${v}. You're up to date.`;
+    case 'downloading': return `${v}. Downloading ${u.version ?? 'update'}… ${u.progress ?? 0}%`;
+    case 'ready': return `${v}. Version ${u.version} is ready to install.`;
+    case 'error': return `${v}. Update check failed: ${u.error ?? 'unknown error'}`;
+    default: return v;
+  }
+}
 
 const TMDB_SIGNUP = 'https://www.themoviedb.org/settings/api';
 
@@ -10,6 +26,7 @@ export default function SettingsPage() {
   const [show, setShow] = useState(false);
   const [status, setStatus] = useState<{ kind: 'ok' | 'error' | 'busy'; text: string }>();
   const [cacheInfo, setCacheInfo] = useState(artworkCacheStats);
+  const update = useUpdateStatus();
 
   const save = async () => {
     tmdbSettings.setKey(draft);
@@ -79,6 +96,31 @@ export default function SettingsPage() {
           Images from Wikimedia Commons are used under their individual licences (mostly public domain).
           This product uses the TMDB API but is not endorsed or certified by TMDB.
         </p>
+      </section>
+
+      <section className="settings-card">
+        <h2>Updates</h2>
+        <p>
+          Matinee checks for new versions on launch and every few hours, downloads them in the background and asks
+          you to restart.
+        </p>
+        <div className="cache-row">
+          <span>{updateText(update)}</span>
+          <span className="row-actions">
+            {update?.state === 'ready' ? (
+              <button className="btn primary small" onClick={() => window.native?.updates.install()}>Restart to update</button>
+            ) : (
+              <button
+                className="btn ghost small"
+                disabled={!update || update.state === 'disabled' || update.state === 'checking' || update.state === 'downloading'}
+                onClick={() => window.native?.updates.check()}
+              >
+                Check for updates
+              </button>
+            )}
+            <button className="btn ghost small" onClick={() => window.native?.updates.openReleases()}>Release notes</button>
+          </span>
+        </div>
       </section>
 
       <section className="settings-card">

@@ -21,15 +21,11 @@ Runs on macOS (Intel + Apple Silicon), Windows and Linux.
   Optionally add a [TMDb](https://www.themoviedb.org) key in **Settings (⚙)** for better coverage (TMDb first,
   Wikidata as fallback). Matches are cached locally.
 
-## TMDb token (optional)
+## TMDb token
 
-Builds can include a TMDb API Read Access Token so TMDb artwork is on by default (Wikidata fills gaps):
-
-- Local builds: put `VITE_TMDB_TOKEN=...` in `.env.local` (git-ignored).
-- GitHub builds: store it as the repo secret `TMDB_READ_TOKEN`.
-
-The token is readable by anyone who has the built app, so only use a read-only token you're happy to share
-that way. A key pasted in Settings overrides the built-in one.
+A read-only TMDb API Read Access Token is built in (`src/config.ts`), so TMDb artwork works with no setup
+(Wikidata fills the gaps). It is public in this repo and in every build; if TMDb ever revokes it, put a new
+one in `src/config.ts`. A `VITE_TMDB_TOKEN` build variable or a key pasted in Settings overrides it.
 
 ## Develop
 
@@ -42,11 +38,20 @@ npm run dev        # Vite dev server + Electron with hot reload
 
 `npm run build && npm start` runs the production bundle.
 
-## Download builds
+## Download & updates
 
-Every push to `main` builds the app on GitHub Actions for macOS (Intel + Apple Silicon), Windows and Linux.
-Open the **Actions** tab → latest **Build** run → **Artifacts** to download installers.
-Pushing a tag like `v0.1.0` also creates a draft GitHub Release with the installers attached.
+Every push to `main` builds the app on GitHub Actions for macOS (Intel + Apple Silicon), Windows and Linux and
+publishes it as a GitHub Release (`v0.1.<build number>`). Download installers from the
+[latest release](https://github.com/BakuretsuBaka/matinee/releases/latest).
+
+Installed apps update themselves: they check on launch and every 6 hours, download in the background and show a
+"Restart now" prompt (Settings → Updates has a manual check).
+
+- **Windows / Linux (AppImage, .deb):** electron-updater.
+- **macOS:** a small built-in updater (`electron/updater.cjs`) that swaps the app bundle in place, because Apple's
+  updater only works with signed apps. Keep Matinee in your Applications folder (not running from the .dmg).
+
+The macOS builds are unsigned: the first time, right-click → Open to get past Gatekeeper.
 
 ## Package locally
 

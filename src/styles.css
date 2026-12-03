@@ -170,6 +170,17 @@ button, select, input { font: inherit; color: inherit; }
 .btn:disabled { opacity: .5; cursor: default; }
 .attribution { font-size: 12px; color: var(--muted) !important; margin-bottom: 0; }
 
+.row-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* ---------- Update banner ---------- */
+.update-banner {
+  position: fixed; right: 24px; bottom: 24px; z-index: 60; display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px; border-radius: 10px; background: rgba(24,24,31,.97); border: 1px solid #34343f;
+  box-shadow: 0 16px 40px rgba(0,0,0,.5); max-width: calc(100vw - 48px);
+}
+.update-banner div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
+.update-banner strong { color: var(--fg); font-size: 14px; }
+
 @media (max-width: 900px) {
   .hero-poster { display: none; }
   .search { width: 180px; }
