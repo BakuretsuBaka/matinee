@@ -71,6 +71,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: false # unsigned builds until signing certs are added
+          USE_HARD_LINKS: false # packed apps must not share files with node_modules (see build/before-pack.cjs)
+
+      - name: Check native binaries match each app's CPU
+        if: runner.os == 'macOS'
+        run: |
+          check() {
+            f="$1/Matinee.app/Contents/Resources/app.asar.unpacked/node_modules/node-datachannel/build/Release/node_datachannel.node"
+            got=$(lipo -archs "$f")
+            echo "$1: $got (want $2)"
+            [ "$got" = "$2" ] || { echo "::error::$1 has a $got node-datachannel binary"; exit 1; }
+          }
+          check release/mac x86_64
+          check release/mac-arm64 arm64
 
       - uses: actions/upload-artifact@v4
         with:
