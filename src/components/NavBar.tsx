@@ -48,6 +48,7 @@ export default function NavBar() {
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && q.trim() && navigate(`/search?q=${encodeURIComponent(q.trim())}`)}
       />
+      <NavLink to="/settings" className="settings-link" title="Settings" aria-label="Settings">⚙</NavLink>
     </header>
   );
 }

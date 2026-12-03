@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 // Strict CSP for packaged builds only (the dev server needs inline scripts for HMR).
 const CSP = [
   "default-src 'self'",
-  "img-src 'self' data: https://archive.org https://*.archive.org",
+  "img-src 'self' data: https://archive.org https://*.archive.org https://image.tmdb.org",
   "media-src blob: https://archive.org https://*.archive.org",
   "style-src 'self' 'unsafe-inline'",
   "script-src 'self'",

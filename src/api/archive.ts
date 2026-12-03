@@ -139,6 +139,7 @@ export interface Video {
 export interface ItemDetails {
   identifier: string;
   title: string;
+  imdbId?: string;
   description?: string; // plain text
   year?: number;
   date?: string;
@@ -226,6 +227,15 @@ export function extractVideos(id: string, files: IAFile[]): Video[] {
   return videos.sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true }));
 }
 
+/** IMDb title IDs (tt1234567) sometimes appear as links in archive.org descriptions. */
+export function findImdbId(...texts: (string | undefined)[]): string | undefined {
+  for (const t of texts) {
+    const m = t?.match(/imdb\.com\/title\/(tt\d{7,9})/i) ?? t?.match(/\b(tt\d{7,9})\b/);
+    if (m) return m[1];
+  }
+  return undefined;
+}
+
 export function htmlToText(html?: string): string | undefined {
   if (!html) return undefined;
   const doc = new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n'), 'text/html');
@@ -245,10 +255,12 @@ export function getItem(id: string): Promise<ItemDetails> {
     if (!data.metadata) throw new Error(data.error || 'Item not found');
     const m = data.metadata;
     const date = first(m.date);
+    const rawDescription = Array.isArray(m.description) ? m.description.join('\n\n') : first(m.description);
     return {
       identifier: id,
       title: first(m.title) ?? id,
-      description: htmlToText(Array.isArray(m.description) ? m.description.join('\n\n') : first(m.description)),
+      imdbId: findImdbId(rawDescription, first(m.imdb), ...(asArray(m['external-identifier']) ?? [])),
+      description: htmlToText(rawDescription),
       year: m.year ? Number(first(m.year)) : date ? Number(date.slice(0, 4)) || undefined : undefined,
       date,
       creator: first(m.creator),

@@ -2,6 +2,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getItem, itemPageUrl, thumbUrl, type ItemDetails } from '../api/archive';
 import { QueryRow } from '../components/Row';
 import { formatDuration, useAsync } from '../hooks';
+import { backdropUrl, posterUrl, useArtwork } from '../api/tmdb';
 import { library, useLibrary } from '../store/library';
 
 const quote = (s: string) => `"${s.replace(/["\\]/g, ' ')}"`;
@@ -18,6 +19,7 @@ export default function TitlePage() {
   const { data: item, error, loading } = useAsync(() => getItem(id), [id]);
   const inList = useLibrary((s) => !!s.myList[id]);
   const progress = useLibrary((s) => s.progress[id]);
+  const art = useArtwork(item && { identifier: id, title: item.title, year: item.year, imdbId: item.imdbId });
 
   if (error) return <main className="page"><div className="empty">Couldn't load this title: {error.message}</div></main>;
   if (loading || !item) return <main className="detail"><div className="detail-hero skeleton" /></main>;
@@ -29,12 +31,16 @@ export default function TitlePage() {
 
   return (
     <main className="detail">
-      <div className="detail-hero">
-        <div className="hero-bg" style={{ backgroundImage: `url(${thumbUrl(id)})` }} />
+      <div className={`detail-hero ${art?.backdrop ? 'has-backdrop' : ''}`}>
+        {art?.backdrop ? (
+          <div className="hero-backdrop" style={{ backgroundImage: `url(${backdropUrl(art.backdrop)})` }} />
+        ) : (
+          <div className="hero-bg" style={{ backgroundImage: `url(${thumbUrl(id)})` }} />
+        )}
         <div className="hero-shade" />
         <button className="back" onClick={() => navigate(-1)}>‹ Back</button>
         <div className="detail-top">
-          <img className="detail-poster" src={thumbUrl(id)} alt="" />
+          <img className="detail-poster" src={art?.poster ? posterUrl(art.poster, 'w500') : thumbUrl(id)} alt="" />
           <div className="detail-info">
             <h1>{item.title}</h1>
             <div className="meta">

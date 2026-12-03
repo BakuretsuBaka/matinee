@@ -1,22 +1,32 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { thumbUrl } from '../api/archive';
+import { posterUrl, useArtwork } from '../api/tmdb';
+import { useInView } from '../hooks';
 
 interface Props {
   id: string;
   title: string;
   year?: number;
+  description?: string; // raw archive.org description; may contain an IMDb link used for artwork matching
   progress?: number; // 0..1
   to?: string;
 }
 
-export default function PosterCard({ id, title, year, progress, to }: Props) {
+export default function PosterCard({ id, title, year, description, progress, to }: Props) {
   const [failed, setFailed] = useState(false);
+  const [tmdbFailed, setTmdbFailed] = useState(false);
+  const [ref, inView] = useInView<HTMLAnchorElement>('600px');
+  const art = useArtwork({ identifier: id, title, year, description }, inView);
+  const tmdbPoster = art?.poster && !tmdbFailed ? posterUrl(art.poster) : undefined;
+
   return (
-    <Link to={to ?? `/title/${encodeURIComponent(id)}`} className="poster" title={title}>
+    <Link ref={ref} to={to ?? `/title/${encodeURIComponent(id)}`} className="poster" title={title}>
       <div className="poster-img">
-        {!failed ? (
-          <img src={thumbUrl(id)} alt="" loading="lazy" onError={() => setFailed(true)} />
+        {tmdbPoster ? (
+          <img key="tmdb" src={tmdbPoster} alt="" loading="lazy" onError={() => setTmdbFailed(true)} />
+        ) : !failed ? (
+          <img key="ia" src={thumbUrl(id)} alt="" loading="lazy" onError={() => setFailed(true)} />
         ) : (
           <div className="poster-fallback">{title}</div>
         )}

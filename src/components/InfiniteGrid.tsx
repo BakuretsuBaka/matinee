@@ -54,7 +54,7 @@ export default function InfiniteGrid({ query, sort }: { query: string; sort: Sor
     <>
       {total != null && <div className="result-count">{total.toLocaleString()} titles</div>}
       <div className="grid">
-        {items.map((it) => <PosterCard key={it.identifier} id={it.identifier} title={it.title} year={it.year} />)}
+        {items.map((it) => <PosterCard key={it.identifier} id={it.identifier} title={it.title} year={it.year} description={it.description} />)}
         {loading && Array.from({ length: 12 }, (_, i) => <div key={`s${i}`} className="poster skeleton" />)}
       </div>
       {error && <div className="empty">Something went wrong: {error}</div>}

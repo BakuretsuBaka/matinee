@@ -15,6 +15,9 @@ Runs on macOS (Intel + Apple Silicon), Windows and Linux.
 - Player: picks the best browser-playable rendition (H.264 MP4), converts `.srt` subtitles to WebVTT,
   resumes where you left off, auto-advances to the next part, keyboard shortcuts (space/k, ←/→, f, m, Esc)
 - "My List" and "Continue watching", stored locally
+- Optional posters and backdrops from [TMDb](https://www.themoviedb.org): paste a free API key in **Settings (⚙)**.
+  Films are matched by IMDb ID when the archive.org description links one, otherwise by title + year
+  (strict: exact title, year within ±1); anything uncertain keeps the archive.org thumbnail. Matches are cached locally.
 
 ## Develop
 
@@ -51,6 +54,7 @@ a Developer ID certificate.
 | archive.org API client (search, metadata, file selection, subtitles) | `src/api/archive.ts` |
 | Home-screen rows / browse categories (each is a saved search) | `src/api/catalog.ts` |
 | My List + watch progress | `src/store/library.ts` |
+| TMDb artwork matching + cache | `src/api/tmdb.ts` |
 | Electron main process; all network calls go through it, restricted to `*.archive.org` | `electron/main.cjs` |
 
 APIs used: `advancedsearch.php` (search), `/metadata/{id}` (files + details), `/services/img/{id}` (thumbnails),
@@ -62,7 +66,11 @@ saves a screenshot after a few seconds and quits.
 ## Roadmap ideas
 
 - libmpv playback (as in [Plezy](https://github.com/edde746/plezy)) for MPEG-2/Theora/AVI originals Chromium can't decode
-- Better artwork: frame grabs from `*.thumbs/` or TMDb posters via the IMDb IDs in descriptions
+- Artwork for items TMDb doesn't know (frame grabs from `*.thumbs/`)
 - Gamepad / TV-remote (D-pad) navigation and a 10-foot UI mode
 - Downloads for offline viewing, archive.org account login for favourites sync
 - Auto-update via electron-updater, GitHub Actions release matrix
+
+---
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.

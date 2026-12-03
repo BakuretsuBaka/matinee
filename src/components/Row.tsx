@@ -32,7 +32,7 @@ export function QueryRow({ title, query, sort, link }: { title: string; query: s
       <Shelf title={title} link={link}>
         {error && <div className="row-error">Couldn't load this row.</div>}
         {!data && !error && Array.from({ length: 8 }, (_, i) => <div key={i} className="poster skeleton" />)}
-        {data?.map((it) => <PosterCard key={it.identifier} id={it.identifier} title={it.title} year={it.year} />)}
+        {data?.map((it) => <PosterCard key={it.identifier} id={it.identifier} title={it.title} year={it.year} description={it.description} />)}
       </Shelf>
     </div>
   );

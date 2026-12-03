@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { htmlToText, search, thumbUrl } from '../api/archive';
 import { useAsync } from '../hooks';
+import { backdropUrl, posterUrl, useArtwork } from '../api/tmdb';
 import { library, useLibrary } from '../store/library';
 
 /** Big featured banner: a random pick from this week's trending feature films. */
@@ -12,13 +13,18 @@ export default function Hero() {
     return candidates[Math.floor(Math.random() * Math.min(candidates.length, 10))];
   }, [data]);
   const myList = useLibrary((s) => s.myList);
+  const art = useArtwork(pick && { identifier: pick.identifier, title: pick.title, year: pick.year, description: pick.description });
 
   if (!pick) return <div className="hero hero-empty" />;
   const inList = !!myList[pick.identifier];
   const blurb = htmlToText(pick.description) ?? '';
   return (
-    <div className="hero">
-      <div className="hero-bg" style={{ backgroundImage: `url(${thumbUrl(pick.identifier)})` }} />
+    <div className={`hero ${art?.backdrop ? 'has-backdrop' : ''}`}>
+      {art?.backdrop ? (
+        <div className="hero-backdrop" style={{ backgroundImage: `url(${backdropUrl(art.backdrop)})` }} />
+      ) : (
+        <div className="hero-bg" style={{ backgroundImage: `url(${thumbUrl(pick.identifier)})` }} />
+      )}
       <div className="hero-shade" />
       <div className="hero-content">
         <h1>{pick.title}</h1>
@@ -32,7 +38,9 @@ export default function Hero() {
           </button>
         </div>
       </div>
-      <img className="hero-poster" src={thumbUrl(pick.identifier)} alt="" />
+      {!art?.backdrop && (
+        <img className="hero-poster" src={art?.poster ? posterUrl(art.poster, 'w500') : thumbUrl(pick.identifier)} alt="" />
+      )}
     </div>
   );
 }

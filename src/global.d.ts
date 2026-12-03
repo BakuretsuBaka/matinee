@@ -7,6 +7,7 @@ declare global {
       platform: string;
       getJson: (url: string) => Promise<unknown>;
       getText: (url: string) => Promise<string>;
+      tmdb: (path: string, params: Record<string, string | number | undefined>, key: string) => Promise<unknown>;
       openExternal: (url: string) => Promise<void>;
     };
   }

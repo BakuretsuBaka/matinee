@@ -64,6 +64,10 @@ button, select, input { font: inherit; color: inherit; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; align-items: center; }
 .hero-poster { position: absolute; right: calc(var(--gutter) + 2vw); bottom: 13vh; height: 58%; border-radius: var(--radius); box-shadow: 0 20px 60px rgba(0,0,0,.6); z-index: 1; }
 
+/* Sharp TMDb backdrop (replaces the blurred thumbnail) */
+.hero-backdrop { position: absolute; inset: 0; background: center 20%/cover no-repeat; }
+.has-backdrop .hero-shade { background: linear-gradient(to right, rgba(11,11,15,.92) 0%, rgba(11,11,15,.55) 40%, transparent 75%), linear-gradient(to top, var(--bg) 0%, transparent 45%); }
+
 /* ---------- Rows ---------- */
 .rows { position: relative; z-index: 2; margin-top: -8vh; padding-bottom: 60px; }
 .detail .rows { margin-top: 0; }
@@ -146,6 +150,24 @@ button, select, input { font: inherit; color: inherit; }
 .player-error, .player-msg { position: absolute; inset: 0; display: grid; place-content: center; gap: 16px; text-align: center; color: var(--muted); padding: 40px; }
 .player-msg { position: fixed; background: var(--bg); }
 .player-error { pointer-events: none; }
+
+/* ---------- Settings ---------- */
+.settings-link { -webkit-app-region: no-drag; font-size: 20px; color: var(--muted); }
+.settings-link:hover, .settings-link.active { color: var(--fg); }
+.settings-card { background: var(--bg-2); border: 1px solid #24242d; border-radius: 10px; padding: 22px 26px; max-width: 760px; margin-bottom: 20px; }
+.settings-card h2 { margin: 0 0 10px; font-size: 18px; }
+.settings-card p { color: #c8c8d0; line-height: 1.55; }
+.link { color: var(--accent); }
+.link:hover { text-decoration: underline; }
+.key-row { display: flex; gap: 8px; margin-top: 14px; }
+.key-row input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: var(--radius); background: #0f0f14; border: 1px solid #3a3a44; outline: none; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+.key-row input:focus { border-color: var(--fg); }
+.status { margin-top: 10px; font-size: 14px; }
+.status.ok { color: #7fd48b; } .status.error { color: #ff8a80; } .status.busy { color: var(--muted); }
+.cache-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; color: var(--muted); font-size: 13px; }
+.btn.small { padding: 6px 12px; font-size: 13px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.attribution { font-size: 12px; color: var(--muted) !important; margin-bottom: 0; }
 
 @media (max-width: 900px) {
   .hero-poster { display: none; }

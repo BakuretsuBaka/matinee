@@ -20,6 +20,24 @@ async function fetchArchive(url, as) {
 }
 
 ipcMain.handle('ia:json', (_e, url) => fetchArchive(url, 'json'));
+
+// TMDb (artwork lookup). The renderer passes only an API path + params; the host is fixed here.
+// Accepts either a v3 API key or a v4 read-access token (JWT, starts with "eyJ").
+ipcMain.handle('tmdb:json', async (_e, apiPath, params, key) => {
+  if (typeof apiPath !== 'string' || !/^\/[\w/.-]+$/.test(apiPath)) throw new Error('Bad TMDb path');
+  if (typeof key !== 'string' || !key.trim()) throw new Error('No TMDb key');
+  const url = new URL(`https://api.themoviedb.org/3${apiPath}`);
+  for (const [k, v] of Object.entries(params ?? {})) if (v != null && v !== '') url.searchParams.set(k, String(v));
+  const headers = { Accept: 'application/json' };
+  const k = key.trim();
+  if (k.startsWith('eyJ')) headers.Authorization = `Bearer ${k}`;
+  else url.searchParams.set('api_key', k);
+  const res = await net.fetch(url.toString(), { headers });
+  if (res.status === 401) throw new Error('TMDb rejected the API key (401)');
+  if (res.status === 429) throw new Error('TMDb rate limit (429)');
+  if (!res.ok) throw new Error(`TMDb HTTP ${res.status}`);
+  return res.json();
+});
 ipcMain.handle('ia:text', (_e, url) => fetchArchive(url, 'text'));
 ipcMain.handle('app:openExternal', (_e, url) => {
   assertAllowed(url);
@@ -43,9 +61,14 @@ function createWindow() {
     },
   });
 
-  // Links that would open new windows go to the system browser instead (archive.org only).
+  // Links that would open new windows go to the system browser instead (known hosts only).
   win.webContents.setWindowOpenHandler(({ url }) => {
-    try { assertAllowed(url); shell.openExternal(url); } catch {}
+    try {
+      const u = new URL(url);
+      if (u.protocol === 'https:' && (ALLOWED_HOSTS.test(u.hostname) || /(^|\.)themoviedb\.org$/.test(u.hostname))) {
+        shell.openExternal(url);
+      }
+    } catch {}
     return { action: 'deny' };
   });
 
