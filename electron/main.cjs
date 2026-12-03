@@ -125,6 +125,8 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  // packaged apps get their icon from electron-builder; in `npm run dev` show it in the Dock too
+  if (!app.isPackaged && process.platform === 'darwin') app.dock.setIcon(path.join(__dirname, '../build/icon.png'));
   initUpdater();
   initDownloads();
   createWindow();
