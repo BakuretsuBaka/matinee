@@ -3,7 +3,6 @@ import { CHANNELS } from '../api/catalog';
 import Hero from '../components/Hero';
 import PosterCard from '../components/PosterCard';
 import { QueryRow, Shelf } from '../components/Row';
-import ShortsRow from '../components/ShortsRow';
 import { library, useLibrary } from '../store/library';
 import { tagQuery, topTags, useInterests } from '../store/interests';
 
@@ -24,7 +23,6 @@ export default function Home() {
     <main className="home">
       <Hero />
       <div className="rows">
-        <ShortsRow />
         {progress.length > 0 && (
           <Shelf title="Continue watching">
             {progress.map((p) => (

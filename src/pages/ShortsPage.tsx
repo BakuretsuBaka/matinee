@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { thumbUrl } from '../api/archive';
 import { ensureShort, isLandscape, loadMoreShorts, markWatched, pruneUnwanted, useShorts, type Short } from '../api/shorts';
 import { displayTitle } from '../api/titles';
@@ -9,14 +9,14 @@ import { library, useLibrary } from '../store/library';
 // kept across visits, like the feed itself
 let mutedPref = false;
 let hintShown = false; // "turn on recommendations" tip, once per app run
+let lastClip: { id: string; f: string } | undefined; // where you were, for coming back to the tab
 
 /**
- * Full-screen vertical feed like TikTok / Reels: one clip per screen, the visible clip plays on a loop.
- * One scroll gesture, swipe, ↑/↓ or the side buttons moves exactly one clip.
- * Opened from the Home row (?id=&f= picks the starting clip) or on its own at /shorts.
+ * The Shorts tab, like instagram.com/reels: you land straight on a clip that plays on a loop, and scroll
+ * down for the next. One scroll gesture, swipe, ↑/↓ or the side buttons moves exactly one clip.
+ * ?id=&f= picks the clip; without it the tab resumes where you left off.
  */
 export default function ShortsPage() {
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { shorts, loading, done, error } = useShorts();
   const feed = useRef<HTMLDivElement>(null);
@@ -47,8 +47,9 @@ export default function ShortsPage() {
   // jump to the clip we were opened on (loading it first if the feed doesn't have it yet)
   useEffect(() => {
     let alive = true;
-    const id = params.get('id');
-    const start = id ? ensureShort(id, params.get('f') ?? undefined) : Promise.resolve(0);
+    const id = params.get('id') ?? lastClip?.id;
+    const f = params.get('id') ? params.get('f') ?? undefined : lastClip?.f;
+    const start = id ? ensureShort(id, f) : Promise.resolve(0);
     start
       .catch(() => 0)
       .then((i) => {
@@ -66,6 +67,7 @@ export default function ShortsPage() {
   const current = shorts[active];
   useEffect(() => {
     if (!ready || !current) return;
+    lastClip = { id: current.identifier, f: current.video.file };
     if (params.get('id') === current.identifier && params.get('f') === current.video.file) return;
     setParams({ id: current.identifier, f: current.video.file }, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -138,10 +140,11 @@ export default function ShortsPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (document.fullscreenElement) return; // the fullscreen video handles its own keys; Esc just exits it
+      const t = e.target as HTMLElement;
+      if (t.closest('input, textarea, select, [contenteditable]')) return; // typing in the search box
       if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); go(1); }
       else if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); go(-1); }
       else if (e.key === 'm') setMuted((m) => !m);
-      else if (e.key === 'Escape') navigate(-1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -150,9 +153,6 @@ export default function ShortsPage() {
   const showSlides = ready && shorts.length > 0;
   return (
     <main className="shorts-page">
-      <div className="shorts-top">
-        <button className="btn ghost" onClick={() => navigate(-1)}>‹ Back</button>
-      </div>
       <div className="shorts-feed" ref={feed}>
         {showSlides &&
           shorts.map((s, i) => (

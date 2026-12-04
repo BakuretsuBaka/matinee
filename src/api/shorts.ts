@@ -1,28 +1,26 @@
-// Shorts: videos under 10 minutes, for the swipe feed. Like TikTok / Reels, landscape clips are allowed
-// too; the feed shows them fitted into the portrait frame.
+// Shorts: a TikTok-style feed of any short video on archive.org (up to 10 minutes, any orientation).
+// It's deliberately archive.org roulette: anything from cartoons and newsreels to home videos and mirrored
+// clips. With recommendations on, it adapts: your favourite tags get searches of their own and make up
+// most of the feed, and disliked tags are kept out.
 //
-// archive.org's search has no usable length field (runtime is almost never filled in), so we search the
-// places short clips live (mirrored TikToks and YouTube Shorts, things tagged "shorts" / "vertical video")
-// limited to small items (MAX_ITEM_BYTES, which keeps out long videos and huge channel archives), then
-// check each item's files for a clip that runs at most MAX_SECONDS.
-// Channel archives hold many clips in one item; each qualifying clip becomes its own short.
+// archive.org's search has no usable length field (runtime is almost never filled in), so searches are
+// limited to small items (MAX_ITEM_BYTES, which keeps out feature films and huge archives), then each
+// item's files are checked for a clip that runs at most MAX_SECONDS.
 //
-// To feel instant like TikTok:
-//  - several small searches run side by side (one big OR-search is slow and often fails on archive.org),
+// To feel instant:
+//  - several searches run side by side, each on a random page under a random sort order,
 //  - each clip is added the moment its item has been checked, not after a whole batch,
-//  - clips found last time are kept on this computer and shown straight away on the next visit,
-//  - clips you've already watched are left out.
+//  - a few clips from last time are kept on this computer and shown straight away on the next visit,
+//  - clips you've already seen are left out.
 
 import { useSyncExternalStore } from 'react';
 import { getItem, search, type SortKey, type Video } from './archive';
 import { interests, isUnwanted, tagQuery, topTags } from '../store/interests';
 
-const PLACES = ['collection:tiktoks', 'subject:shorts', 'subject:"youtube shorts"', 'subject:tiktok', 'subject:"vertical video"'];
 const MAX_ITEM_BYTES = 30_000_000;
-const SMALL = `item_size:[* TO ${MAX_ITEM_BYTES}]`;
-const SOURCES = PLACES.map((p) => `${p} AND ${SMALL}`);
-/** The same places in one query, for the recommendations search (combined with your tags). */
-export const SHORTS_QUERY = `(${PLACES.join(' OR ')}) AND ${SMALL}`;
+/** Any small video (search() adds mediatype:movies); your tags are added to it for personal searches. */
+export const SHORTS_QUERY = `item_size:[* TO ${MAX_ITEM_BYTES}]`;
+const GENERAL_LANES = 3; // parallel random searches over everything, so one slow answer doesn't stall the feed
 const MAX_SECONDS = 10 * 60;
 const PAGE_ROWS = 20;
 const PER_ITEM = 2; // clips taken from one item (channel archives hold hundreds)
@@ -31,10 +29,10 @@ const WORKERS = 8; // item checks running at once
 const BATCH = 10; // new clips per loadMoreShorts
 const SEARCH_TIMEOUT = 35_000; // the desktop app itself gives up after 30 s
 // archive.org only pages ~10,000 results deep, so each search jumps to a random page under that, sorted
-// a random way: every sort order exposes a different 10,000-item window of the 100,000+ clips
+// a random way: every sort order exposes a different 10,000-item window of the ~2.8 million small videos
 const MAX_OFFSET = 9_900;
 const SORTS: SortKey[] = ['week desc', 'downloads desc', 'downloads asc', 'addeddate desc', 'addeddate asc', 'identifier asc', 'identifier desc'];
-const CACHE_KEY = 'matinee.shorts.cache.v3'; // v3: wider sampling
+const CACHE_KEY = 'matinee.shorts.cache.v4'; // v4: any short video, not only social-media mirrors
 const WATCHED_KEY = 'matinee.shorts.watched.v1';
 const WATCHED_MAX = 10_000;
 const CACHE_MAX = 30; // just enough for an instant start; fresh clips load right behind them
@@ -167,6 +165,7 @@ function add(clips: Short[]) {
 }
 
 interface Source {
+  key: string;
   query: string;
   weight: number; // how many items to take from it per round
   total?: number; // result count, learned from the first search
@@ -179,11 +178,12 @@ interface Source {
 
 const sources = new Map<string, Source>();
 
-function source(query: string, weight: number) {
-  let s = sources.get(query);
+function source(query: string, weight: number, lane = 0) {
+  const key = `${lane}|${query}`;
+  let s = sources.get(key);
   if (!s) {
-    s = { query, weight, misses: 0, done: false, queue: [] };
-    sources.set(query, s);
+    s = { key, query, weight, misses: 0, done: false, queue: [] };
+    sources.set(key, s);
   }
   s.weight = weight;
   return s;
@@ -241,10 +241,11 @@ export function loadMoreShorts(): Promise<void> {
   loadingRun = (async () => {
     set({ loading: true, error: undefined });
     const tags = tagQuery(topTags(interests.get(), 5));
-    const general = SOURCES.map((q) => source(q, 1));
-    const personal = tags ? [source(`${SHORTS_QUERY} AND ${tags}`, 2)] : [];
+    const general = Array.from({ length: GENERAL_LANES }, (_, lane) => source(SHORTS_QUERY, 1, lane));
+    // two lanes for your tags, each taking two turns: about 4 of every 7 clips match your interests
+    const personal = tags ? [0, 1].map((lane) => source(`${SHORTS_QUERY} AND ${tags}`, 2, lane)) : [];
     const all = [...personal, ...general];
-    // weighted round-robin order: your tags twice, then each general source once
+    // weighted round-robin order: each personal lane twice, each general lane once
     const order = all.flatMap((s) => Array.from({ length: s.weight }, () => s));
     let added = 0;
     let turn = 0;

@@ -13,7 +13,7 @@ import ShortsPage from './pages/ShortsPage';
 
 export default function App() {
   const { pathname } = useLocation();
-  const isPlayer = pathname.startsWith('/watch/') || pathname.startsWith('/shorts');
+  const isPlayer = pathname.startsWith('/watch/');
   return (
     <div className={`app ${window.native?.platform === 'darwin' ? 'mac' : ''}`}>
       {!isPlayer && <NavBar />}

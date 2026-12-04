@@ -75,6 +75,7 @@ export default function NavBar() {
             </div>
           )}
         </div>
+        <NavLink to="/shorts">Shorts</NavLink>
         <NavLink to="/my-list">My List</NavLink>
         {window.native?.downloads && (
           <NavLink to="/downloads">

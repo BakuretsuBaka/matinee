@@ -238,27 +238,16 @@ button, select, input { font: inherit; color: inherit; }
 }
 
 /* ---------- Shorts ---------- */
-.shorts-row .row-scroller > * { width: clamp(120px, 10vw, 160px); }
-.short-card { position: relative; display: block; aspect-ratio: 9/16; border-radius: var(--radius); overflow: hidden; background: var(--bg-2); transition: transform .2s, box-shadow .2s; }
-.short-card.skeleton { aspect-ratio: 9/16; }
-.short-card:hover { transform: scale(1.04); box-shadow: 0 10px 30px rgba(0,0,0,.7); outline: 2px solid rgba(255,255,255,.7); }
-.short-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.short-card::after { content: ''; position: absolute; inset: 50% 0 0; background: linear-gradient(transparent, rgba(0,0,0,.85)); }
-.short-card-title { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 1; font-size: 12px; font-weight: 600; line-height: 1.3;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.short-dur { position: absolute; top: 6px; right: 6px; z-index: 1; font-size: 11px; padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,.65); }
-
-.shorts-page { position: fixed; inset: 0; background: #000; }
-.shorts-top { position: fixed; top: 16px; left: 16px; right: 16px; z-index: 5; display: flex; justify-content: space-between; -webkit-app-region: drag; pointer-events: none; }
-.mac .shorts-top { left: 84px; }
-.shorts-top .btn { -webkit-app-region: no-drag; pointer-events: auto; }
+/* the feed fills the window under the nav bar */
+.shorts-page { position: fixed; inset: 64px 0 0 0; background: #000; }
+body:has(.shorts-page) .navbar { background: #000; }
 .shorts-feed { height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; overscroll-behavior: contain; }
 .shorts-feed::-webkit-scrollbar { display: none; }
-.short-slide { position: relative; height: 100vh; scroll-snap-align: start; scroll-snap-stop: always; display: grid; place-items: center; overflow: hidden; }
+.short-slide { position: relative; height: calc(100vh - 64px); scroll-snap-align: start; scroll-snap-stop: always; display: grid; place-items: center; overflow: hidden; }
 /* blurred copy of the thumbnail fills the sides, like Reels on desktop */
 .short-backdrop { position: absolute; inset: -60px; background: center/cover no-repeat; filter: blur(50px) brightness(.35) saturate(1.3); }
 .short-stage { position: relative; display: flex; align-items: flex-end; gap: 14px; }
-.short-frame { position: relative; height: calc(100vh - 40px); aspect-ratio: 9/16; max-width: calc(100vw - 120px); border-radius: 14px; overflow: hidden; background: #111; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.short-frame { position: relative; height: calc(100vh - 64px - 24px); aspect-ratio: 9/16; max-width: calc(100vw - 120px); border-radius: 14px; overflow: hidden; background: #111; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
 .short-frame video { position: relative; width: 100%; height: 100%; object-fit: contain; display: block; cursor: pointer; background: transparent; }
 .short-frame video:fullscreen { background: #000; cursor: default; }
 .short-frame-blur { position: absolute; inset: -40px; background: center/cover no-repeat; filter: blur(30px) brightness(.5); }
