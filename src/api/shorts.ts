@@ -15,7 +15,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { getItem, search, type Video } from './archive';
-import { interests, tagQuery, topTags } from '../store/interests';
+import { interests, isUnwanted, tagQuery, topTags } from '../store/interests';
 
 const PLACES = ['collection:tiktoks', 'subject:shorts', 'subject:"youtube shorts"', 'subject:tiktok', 'subject:"vertical video"'];
 const MAX_ITEM_BYTES = 30_000_000;
@@ -105,7 +105,7 @@ export function markWatched(key: string) {
 function loadCache(): Short[] {
   const c = readJson<{ at: number; shorts: Short[] } | null>(CACHE_KEY, null);
   if (!c || Date.now() - c.at > CACHE_MAX_AGE) return [];
-  return shuffle(c.shorts.filter((s) => s?.video?.url && !watched.has(s.key)));
+  return shuffle(c.shorts.filter((s) => s?.video?.url && !watched.has(s.key) && !isUnwanted(s.key, s.subjects ?? [])));
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -138,7 +138,7 @@ function set(patch: Partial<FeedState>) {
 }
 
 function add(clips: Short[]) {
-  const fresh = clips.filter((s) => !seen.has(s.key) && !watched.has(s.key));
+  const fresh = clips.filter((s) => !seen.has(s.key) && !watched.has(s.key) && !isUnwanted(s.key, s.subjects));
   if (!fresh.length) return 0;
   fresh.forEach((s) => seen.add(s.key));
   set({ shorts: [...state.shorts, ...fresh] });
@@ -248,6 +248,16 @@ export function loadMoreShorts(): Promise<void> {
     });
   })().finally(() => (loadingRun = undefined));
   return loadingRun;
+}
+
+/** After a dislike: drop upcoming clips (after `index`) that you now don't want, so they never come up. */
+export function pruneUnwanted(index: number) {
+  const later = state.shorts.slice(index + 1);
+  const kept = later.filter((s) => !isUnwanted(s.key, s.subjects));
+  if (kept.length !== later.length) {
+    set({ shorts: [...state.shorts.slice(0, index + 1), ...kept] });
+    saveCache();
+  }
 }
 
 /** Make sure a specific clip (e.g. opened from a link) is in the feed; returns its index. */

@@ -7,6 +7,12 @@ const KEY = 'matinee.interests.v1';
 const HALF_LIFE_DAYS = 30;
 const DAY = 86_400_000;
 const MIN_SECONDS = 60; // a tag needs about a minute of watching before it counts as an interest
+// a like counts like 5 minutes of watching; a dislike pushes the other way twice as hard
+const LIKE_SECONDS = 300;
+const DISLIKE_SECONDS = -600;
+const MAX_REACTIONS = 3000;
+
+export type Reaction = 'like' | 'dislike';
 
 /** Tags that say where a video came from rather than what it's about. */
 const NOISE = new Set([
@@ -23,7 +29,8 @@ interface Tag {
 
 interface InterestState {
   enabled: boolean;
-  tags: Record<string, Tag>; // key: normalized tag
+  tags: Record<string, Tag>; // key: normalized tag; score goes negative for things you dislike
+  reactions: Record<string, Reaction>; // key: clip (identifier/file); kept even with learning off
 }
 
 const listeners = new Set<() => void>();
@@ -31,9 +38,9 @@ const listeners = new Set<() => void>();
 function load(): InterestState {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { enabled: false, tags: {}, ...JSON.parse(raw) };
+    if (raw) return { enabled: false, tags: {}, reactions: {}, ...JSON.parse(raw) };
   } catch {}
-  return { enabled: false, tags: {} };
+  return { enabled: false, tags: {}, reactions: {} };
 }
 
 let state = load();
@@ -54,6 +61,24 @@ export function normTag(raw: string): string | undefined {
 
 const decayed = (t: Tag, now: number) => t.score * 0.5 ** ((now - t.at) / (HALF_LIFE_DAYS * DAY));
 
+/** Add `seconds` (negative for dislikes) to each of these tags; items with many tags spread it thinner. */
+function addToTags(current: Record<string, Tag>, subjects: string[], seconds: number): Record<string, Tag> {
+  const keys = [...new Map(subjects.map((s) => [normTag(s), s.replace(/^#+/, '').trim()])).entries()].filter(
+    (e): e is [string, string] => !!e[0],
+  );
+  if (!keys.length) return current;
+  const share = seconds / Math.sqrt(keys.length);
+  const now = Date.now();
+  const tags = { ...current };
+  for (const [key, label] of keys) {
+    const prev = tags[key];
+    tags[key] = { label: prev?.label ?? label, score: (prev ? decayed(prev, now) : 0) + share, at: now };
+  }
+  // keep the file small: drop tags that have faded to nothing (either way)
+  for (const [k, t] of Object.entries(tags)) if (Math.abs(decayed(t, now)) < 1) delete tags[k];
+  return tags;
+}
+
 export const interests = {
   subscribe(fn: () => void) {
     listeners.add(fn);
@@ -68,20 +93,34 @@ export const interests = {
   /** Credit `seconds` of watching to these tags. Items with many tags spread the credit thinner. */
   record(subjects: string[], seconds: number) {
     if (!state.enabled || seconds <= 0) return;
-    const keys = [...new Map(subjects.map((s) => [normTag(s), s.replace(/^#+/, '').trim()])).entries()].filter(
-      (e): e is [string, string] => !!e[0],
-    );
-    if (!keys.length) return;
-    const share = seconds / Math.sqrt(keys.length);
+    commit({ ...state, tags: addToTags(state.tags, subjects, seconds) });
+  },
+
+  /** Like / dislike a clip (or clear with undefined). Moves its tags' scores when learning is on. */
+  react(clip: string, subjects: string[], reaction: Reaction | undefined) {
+    const prev = state.reactions[clip];
+    if (prev === reaction) return;
+    const reactions = { ...state.reactions };
+    if (reaction) reactions[clip] = reaction;
+    else delete reactions[clip];
+    const keys = Object.keys(reactions);
+    if (keys.length > MAX_REACTIONS) keys.slice(0, keys.length - MAX_REACTIONS).forEach((k) => delete reactions[k]);
+    const weight = (r?: Reaction) => (r === 'like' ? LIKE_SECONDS : r === 'dislike' ? DISLIKE_SECONDS : 0);
+    // undo the old reaction's effect and apply the new one
+    const delta = weight(reaction) - weight(prev);
+    const tags = state.enabled && delta ? addToTags(state.tags, subjects, delta) : state.tags;
+    commit({ ...state, reactions, tags });
+  },
+
+  /** Net score of these tags: below zero means mostly things you disliked. */
+  tagScore(subjects: string[]) {
+    if (!state.enabled) return 0;
     const now = Date.now();
-    const tags = { ...state.tags };
-    for (const [key, label] of keys) {
-      const prev = tags[key];
-      tags[key] = { label: prev?.label ?? label, score: (prev ? decayed(prev, now) : 0) + share, at: now };
-    }
-    // keep the file small: drop tags that have faded to nothing
-    for (const [k, t] of Object.entries(tags)) if (decayed(t, now) < 1) delete tags[k];
-    commit({ ...state, tags });
+    return subjects.reduce((sum, s) => {
+      const k = normTag(s);
+      const t = k ? state.tags[k] : undefined;
+      return t ? sum + decayed(t, now) : sum;
+    }, 0);
   },
 
   forget(key: string) {
@@ -91,7 +130,7 @@ export const interests = {
   },
 
   clear() {
-    commit({ ...state, tags: {} });
+    commit({ ...state, tags: {}, reactions: {} });
   },
 };
 
@@ -111,6 +150,23 @@ export function topTags(s: InterestState = state, n = 6): TopTag[] {
     .sort((a, b) => b.score - a.score)
     .slice(0, n)
     .map(({ key, label, score }) => ({ key, label, minutes: Math.round(score / 60) }));
+}
+
+/** Tags you've mostly disliked, most disliked first (empty when recommendations are off). */
+export function dislikedTags(s: InterestState = state, n = 12): TopTag[] {
+  if (!s.enabled) return [];
+  const now = Date.now();
+  return Object.entries(s.tags)
+    .map(([key, t]) => ({ key, label: t.label, score: decayed(t, now) }))
+    .filter((t) => t.score <= -MIN_SECONDS)
+    .sort((a, b) => a.score - b.score)
+    .slice(0, n)
+    .map(({ key, label, score }) => ({ key, label, minutes: Math.round(-score / 60) }));
+}
+
+/** True for content you've said you don't want: a disliked clip, or tags that are mostly dislikes. */
+export function isUnwanted(clip: string, subjects: string[]) {
+  return state.reactions[clip] === 'dislike' || interests.tagScore(subjects) <= -MIN_SECONDS;
 }
 
 /** Solr clause matching any of these tags, e.g. subject:("jazz" OR "trains"). */

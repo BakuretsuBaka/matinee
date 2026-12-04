@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { thumbUrl } from '../api/archive';
-import { ensureShort, isLandscape, loadMoreShorts, markWatched, useShorts, type Short } from '../api/shorts';
+import { ensureShort, isLandscape, loadMoreShorts, markWatched, pruneUnwanted, useShorts, type Short } from '../api/shorts';
 import { displayTitle } from '../api/titles';
-import { useWatchTime } from '../store/interests';
+import { interests, useInterests, useWatchTime, type Reaction } from '../store/interests';
 import { library, useLibrary } from '../store/library';
 
 // kept across visits, like the feed itself
 let mutedPref = false;
+let hintShown = false; // "turn on recommendations" tip, once per app run
 
 /**
  * Full-screen vertical feed like TikTok / Reels: one clip per screen, the visible clip plays on a loop.
@@ -28,6 +29,20 @@ export default function ShortsPage() {
     });
   const [ready, setReady] = useState(false);
   const [slow, setSlow] = useState(false);
+  const [hint, setHint] = useState(false);
+
+  // like / dislike: shape what comes next (with recommendations on); a dislike also skips ahead
+  const react = (s: Short, index: number, r: Reaction | undefined) => {
+    interests.react(s.key, s.subjects, r);
+    if (r && !interests.get().enabled && !hintShown) {
+      hintShown = true;
+      setHint(true);
+    }
+    if (r === 'dislike') {
+      pruneUnwanted(index);
+      setTimeout(() => goRef.current(1), 350);
+    }
+  };
 
   // jump to the clip we were opened on (loading it first if the feed doesn't have it yet)
   useEffect(() => {
@@ -145,6 +160,7 @@ export default function ShortsPage() {
               load={i === active || i === active + 1 ? 'auto' : i >= active - 1 && i <= active + 2 ? 'metadata' : undefined}
               muted={muted}
               onToggleMute={() => setMuted((m) => !m)}
+              onReact={(r) => react(s, i, r)}
             />
           ))}
         {!showSlides && (
@@ -170,6 +186,13 @@ export default function ShortsPage() {
           <section className="short-slide"><div className="short-frame short-placeholder"><div className="spinner" /></div></section>
         )}
       </div>
+      {hint && (
+        <div className="shorts-hint">
+          Likes and dislikes only change your feed with recommendations on.
+          <button className="btn small primary" onClick={() => { interests.setEnabled(true); setHint(false); }}>Turn on</button>
+          <button className="btn small ghost" onClick={() => setHint(false)}>Not now</button>
+        </div>
+      )}
       <div className="shorts-nav">
         <button className="btn icon" onClick={() => go(-1)} disabled={active === 0} aria-label="Previous (↑)">↑</button>
         <button className="btn icon" onClick={() => go(1)} disabled={active >= shorts.length - 1} aria-label="Next (↓)">↓</button>
@@ -179,8 +202,16 @@ export default function ShortsPage() {
 }
 
 function ShortSlide({
-  short, index, active, load, muted, onToggleMute,
-}: { short: Short; index: number; active: boolean; load?: 'auto' | 'metadata'; muted: boolean; onToggleMute: () => void }) {
+  short, index, active, load, muted, onToggleMute, onReact,
+}: {
+  short: Short;
+  index: number;
+  active: boolean;
+  load?: 'auto' | 'metadata';
+  muted: boolean;
+  onToggleMute: () => void;
+  onReact: (r: Reaction | undefined) => void;
+}) {
   const ref = useRef<HTMLVideoElement>(null);
   const [paused, setPaused] = useState(false);
   const [buffering, setBuffering] = useState(false);
@@ -188,6 +219,7 @@ function ShortSlide({
   const [fullscreen, setFullscreen] = useState(false);
   const landscape = isLandscape(short.video);
   const inList = useLibrary((s) => !!s.myList[short.identifier]);
+  const reaction = useInterests().reactions[short.key];
   useWatchTime(ref, short.subjects, short.key);
 
   // play when on screen; count it as seen after a couple of seconds
@@ -265,11 +297,29 @@ function ShortSlide({
         </div>
         <div className="short-actions">
           <button
-            className={`short-action ${inList ? 'on' : ''}`}
-            onClick={() => library.toggleMyList({ identifier: short.identifier, title: short.title })}
-            aria-label={inList ? 'Remove from My List' : 'Add to My List'}
+            className={`short-action ${reaction === 'like' ? 'on like' : ''}`}
+            onClick={() => onReact(reaction === 'like' ? undefined : 'like')}
+            aria-label={reaction === 'like' ? 'Remove like' : 'Like: more like this'}
+            title="More like this"
           >
-            <span>{inList ? '♥' : '♡'}</span>
+            <span>{reaction === 'like' ? '♥' : '♡'}</span>
+            <small>Like</small>
+          </button>
+          <button
+            className={`short-action ${reaction === 'dislike' ? 'on dislike' : ''}`}
+            onClick={() => onReact(reaction === 'dislike' ? undefined : 'dislike')}
+            aria-label={reaction === 'dislike' ? 'Remove dislike' : 'Dislike: less like this'}
+            title="Less like this"
+          >
+            <span>👎</span>
+            <small>Dislike</small>
+          </button>
+          <button
+            className={`short-action ${inList ? 'on save' : ''}`}
+            onClick={() => library.toggleMyList({ identifier: short.identifier, title: short.title })}
+            aria-label={inList ? 'Remove from My List' : 'Save to My List'}
+          >
+            <span>{inList ? '★' : '☆'}</span>
             <small>{inList ? 'Saved' : 'Save'}</small>
           </button>
           <button className="short-action" onClick={onToggleMute} aria-label={muted ? 'Unmute (M)' : 'Mute (M)'}>

@@ -276,11 +276,18 @@ button, select, input { font: inherit; color: inherit; }
 .short-progress::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.18); }
 .short-progress div { position: relative; height: 3px; background: var(--accent); transition: height .15s; }
 .short-progress:hover div, .short-progress:hover::before { height: 6px; }
-.short-actions { display: flex; flex-direction: column; gap: 18px; padding-bottom: 30px; }
+.short-actions { display: flex; flex-direction: column; gap: 14px; padding-bottom: 30px; }
 .short-action { display: grid; justify-items: center; gap: 4px; background: none; border: 0; color: var(--fg); cursor: pointer; font-size: 12px; }
 .short-action span { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: rgba(255,255,255,.12); font-size: 22px; transition: background .15s, transform .15s; }
 .short-action:hover span { background: rgba(255,255,255,.22); }
-.short-action.on span { color: #ff5a6e; transform: scale(1.05); }
+.short-action.on span { transform: scale(1.05); }
+.short-action.like span { color: #ff5a6e; }
+.short-action.dislike span { background: rgba(255,255,255,.3); }
+.short-action.save span { color: var(--accent); }
+.short-action { gap: 3px; }
+.short-action span { width: 44px; height: 44px; font-size: 20px; }
+.shorts-hint { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px 10px 16px; border-radius: 12px; font-size: 14px; background: rgba(21,21,28,.96); border: 1px solid #2a2a33; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
 .short-action small { color: #c8c8d0; }
 .spinner { width: 36px; height: 36px; border-radius: 50%; border: 3px solid rgba(255,255,255,.2); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 .short-spinner { position: absolute; inset: 0; margin: auto; pointer-events: none; }
@@ -300,3 +307,5 @@ button, select, input { font: inherit; color: inherit; }
   background: rgba(0,0,0,.7); opacity: 0; transition: opacity .15s, background .15s; }
 .poster:hover .poster-remove, .poster-remove:focus-visible { opacity: 1; }
 .poster-remove:hover { background: rgba(0,0,0,.95); }
+
+.tag-chip.less { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(255,255,255,.3); }

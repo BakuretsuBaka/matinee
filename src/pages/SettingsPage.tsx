@@ -4,7 +4,7 @@ import { artworkCacheStats, clearArtworkCache } from '../api/artwork';
 import { useUpdateStatus } from '../updates';
 import { formatBytes, useDownloads } from '../api/downloads';
 import { hasBuiltInTmdbKey, testTmdbKey, tmdbSettings, useTmdbKey } from '../api/tmdb';
-import { interests, topTags, useInterests } from '../store/interests';
+import { dislikedTags, interests, topTags, useInterests } from '../store/interests';
 
 function updateText(u?: UpdateStatus) {
   if (!u) return 'Updates are only available in the desktop app.';
@@ -33,6 +33,7 @@ export default function SettingsPage() {
   const dls = dl?.settings;
   const interestState = useInterests();
   const myTags = topTags(interestState, 12);
+  const lessTags = dislikedTags(interestState, 12);
 
   const save = async () => {
     tmdbSettings.setKey(draft);
@@ -161,9 +162,9 @@ export default function SettingsPage() {
           <div>
             <div className="setting-label">Learn from what I watch</div>
             <div className="setting-hint">
-              Counts how long you watch videos with each archive.org tag, on this computer only. Your favourite tags
-              then add a “Recommended for you” row on Home and mix more matching clips into Shorts. Older viewing
-              slowly fades out.
+              Counts how long you watch videos with each archive.org tag, on this computer only, plus your likes and
+              dislikes in Shorts. Your favourite tags then add a “Recommended for you” row on Home and mix more
+              matching clips into Shorts; tags you dislike are kept out of Shorts. Older viewing slowly fades out.
             </div>
           </div>
           <input
@@ -187,7 +188,20 @@ export default function SettingsPage() {
             )}
           </div>
         )}
-        {Object.keys(interestState.tags).length > 0 && (
+        {interestState.enabled && lessTags.length > 0 && (
+          <>
+            <div className="setting-label">Showing less of</div>
+            <div className="interest-tags">
+              {lessTags.map((t) => (
+                <span key={t.key} className="tag-chip less">
+                  {t.label}
+                  <button onClick={() => interests.forget(t.key)} aria-label={`Stop hiding ${t.label}`}>×</button>
+                </span>
+              ))}
+            </div>
+          </>
+        )}
+        {(Object.keys(interestState.tags).length > 0 || Object.keys(interestState.reactions).length > 0) && (
           <div className="cache-row">
             <span>Your viewing history for recommendations is stored only on this computer.</span>
             <button className="btn ghost small" onClick={() => interests.clear()}>Forget everything</button>
