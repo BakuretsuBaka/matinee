@@ -1,7 +1,9 @@
-// The Videos tab: archive.org's community uploads in a YouTube-style grid, with chips for "For you",
-// Trending, New, Most viewed and your favourite tags.
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+// The Videos tab, laid out like YouTube's home page: a guide sidebar on the left, a bar of topic chips,
+// then one big grid of 16:9 videos (not Netflix-style rows), with a Shorts shelf slotted into it.
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, NavLink, useSearchParams } from 'react-router-dom';
+import { loadMoreShorts, useShorts } from '../api/shorts';
+import { useLibrary } from '../store/library';
 import { search, thumbUrl, type SearchItem, type SortKey } from '../api/archive';
 import { displayTitle } from '../api/titles';
 import { formatViews, timeAgo } from '../hooks';
@@ -63,6 +65,8 @@ export default function VideosPage() {
 
   return (
     <main className="page videos-page">
+      <Guide tags={myTags.map((t) => ({ key: `tag:${t.key}`, label: t.label }))} active={chip.key} />
+      <div className="videos-main">
       <div className="chip-bar">
         {chips.map((c) => (
           <button key={c.key} className={`chip ${c === chip ? 'on' : ''}`} onClick={() => setParams({ c: c.key }, { replace: true })}>
@@ -76,7 +80,61 @@ export default function VideosPage() {
         </p>
       )}
       <VideoGrid key={chip.key} load={chip.load} />
+      </div>
     </main>
+  );
+}
+
+/** YouTube's left "guide": where to go, then your topics. */
+function Guide({ tags, active }: { tags: { key: string; label: string }[]; active: string }) {
+  const saved = useLibrary((s) => Object.keys(s.myList).length);
+  const watching = useLibrary((s) => Object.keys(s.progress).length);
+  return (
+    <nav className="yt-guide">
+      <NavLink to="/videos" end className={() => (active.startsWith('tag:') ? '' : 'active')}><span>⌂</span>Home</NavLink>
+      <NavLink to="/shorts"><span>▶</span>Shorts</NavLink>
+      <hr />
+      <div className="yt-guide-head">You</div>
+      <NavLink to="/my-list"><span>☆</span>Saved{saved ? <em>{saved}</em> : null}</NavLink>
+      <NavLink to="/" end><span>↺</span>Continue watching{watching ? <em>{watching}</em> : null}</NavLink>
+      <NavLink to="/settings"><span>⚙</span>Settings</NavLink>
+      {tags.length > 0 && (
+        <>
+          <hr />
+          <div className="yt-guide-head">Your topics</div>
+          {tags.map((t) => (
+            <Link key={t.key} to={`/videos?c=${encodeURIComponent(t.key)}`} className={active === t.key ? 'active' : ''}>
+              <span>#</span>{t.label}
+            </Link>
+          ))}
+        </>
+      )}
+    </nav>
+  );
+}
+
+const SHELF_AFTER = 8; // YouTube puts its Shorts shelf after the first two rows or so
+
+/** A shelf of vertical Shorts cards inside the video grid; each opens the Shorts feed on that clip. */
+function ShortsShelf() {
+  const { shorts, loading } = useShorts();
+  useEffect(() => {
+    if (shorts.length < 6 && !loading) loadMoreShorts();
+  }, [shorts.length, loading]);
+  if (!shorts.length && !loading) return null;
+  return (
+    <section className="yt-shorts-shelf">
+      <h2><span>▶</span> Shorts</h2>
+      <div className="yt-shorts-row">
+        {shorts.slice(0, 6).map((s) => (
+          <Link key={s.key} className="yt-short-card" to={`/shorts?id=${encodeURIComponent(s.identifier)}&f=${encodeURIComponent(s.video.file)}`} title={s.title}>
+            <div className="yt-short-thumb"><img src={thumbUrl(s.identifier)} alt="" loading="lazy" /></div>
+            <div className="video-title">{displayTitle(s.title)}</div>
+          </Link>
+        ))}
+        {!shorts.length && Array.from({ length: 6 }, (_, i) => <div key={i} className="yt-short-thumb skeleton" />)}
+      </div>
+    </section>
   );
 }
 
@@ -119,7 +177,12 @@ function VideoGrid({ load }: { load: (page: number) => Promise<SearchItem[]> }) 
   return (
     <>
       <div className="video-grid">
-        {items.map((it) => <VideoCard key={it.identifier} item={it} />)}
+        {items.map((it, i) => (
+          <Fragment key={it.identifier}>
+            {i === SHELF_AFTER && <ShortsShelf />}
+            <VideoCard item={it} />
+          </Fragment>
+        ))}
         {loading && Array.from({ length: 8 }, (_, i) => <div key={`s${i}`} className="video-card skeleton-card"><div className="video-thumb skeleton" /></div>)}
       </div>
       {error && <div className="empty">Something went wrong: {error}</div>}
@@ -135,12 +198,15 @@ export function VideoCard({ item, compact = false }: { item: SearchItem; compact
       <div className="video-thumb">
         <img src={thumbUrl(item.identifier)} alt="" loading="lazy" />
       </div>
-      <div className="video-meta">
-        <div className="video-title">{displayTitle(item.title)}</div>
-        {item.creator && <div className="video-by">{item.creator}</div>}
-        <div className="video-by">
-          {formatViews(item.downloads)}
-          {item.addeddate ? ` · ${timeAgo(item.addeddate)}` : ''}
+      <div className="video-info">
+        {!compact && <div className="yt-avatar small" aria-hidden>{(item.creator ?? item.identifier).trim()[0]?.toUpperCase()}</div>}
+        <div className="video-meta">
+          <div className="video-title">{displayTitle(item.title)}</div>
+          {item.creator && <div className="video-by">{item.creator}</div>}
+          <div className="video-by">
+            {formatViews(item.downloads)}
+            {item.addeddate ? ` · ${timeAgo(item.addeddate)}` : ''}
+          </div>
         </div>
       </div>
     </Link>
