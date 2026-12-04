@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { thumbUrl } from '../api/archive';
+import { itemPageUrl, thumbUrl } from '../api/archive';
 import { ensureShort, isLandscape, loadMoreShorts, markWatched, pruneUnwanted, useShorts, type Short } from '../api/shorts';
 import { displayTitle } from '../api/titles';
 import { interests, useInterests, useWatchTime, type Reaction } from '../store/interests';
@@ -235,6 +235,13 @@ function ShortSlide({
   const reaction = useInterests().reactions[short.key];
   useWatchTime(ref, short.subjects, short.key);
   const comments = useReviews(load ? short.identifier : undefined).reviews; // only for clips near the screen
+  const [copied, setCopied] = useState(false);
+  // the clip's archive.org page: the one link that opens for anyone, with or without Matinee
+  const copyLink = () =>
+    navigator.clipboard.writeText(itemPageUrl(short.identifier)).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }, () => undefined);
 
   // play when on screen; count it as seen after a couple of seconds
   useEffect(() => {
@@ -343,6 +350,10 @@ function ShortSlide({
           <button className="short-action" onClick={onComments} aria-label="Comments">
             <span>💬</span>
             <small>{comments ? comments.length : '…'}</small>
+          </button>
+          <button className={`short-action ${copied ? 'on save' : ''}`} onClick={copyLink} aria-label="Copy link" title="Copy the archive.org link">
+            <span>{copied ? '✓' : '🔗'}</span>
+            <small>{copied ? 'Copied' : 'Link'}</small>
           </button>
           <Link className="short-action" to={`/title/${encodeURIComponent(short.identifier)}`} aria-label="Details">
             <span>ⓘ</span>
