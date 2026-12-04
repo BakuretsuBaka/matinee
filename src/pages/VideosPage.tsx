@@ -1,4 +1,4 @@
-// "For you" (Browse menu, and "Recommended for you" on Home links here), like YouTube's home page: no categories or rows, just one endless grid of videos from
+// "For you" (its own nav tab; "Recommended for you" on Home links here too), like YouTube's home page: no categories or rows, just one endless grid of videos from
 // anywhere on archive.org that the app thinks you'd like. Each page of the feed mixes
 //  - popular videos (a random page of all-time or this-week popularity, leaning towards the top),
 //  - with recommendations on, videos matching a weighted-random handful of your tags (and twice as many),

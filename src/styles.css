@@ -408,5 +408,4 @@ span.yt-pill button.on { color: var(--accent); }
 .yt-short-thumb.skeleton { aspect-ratio: 9/16; }
 .yt-short-thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform .2s; }
 .yt-short-card:hover img { transform: scale(1.03); }
-.dropdown-menu .dropdown-featured { font-weight: 600; color: var(--accent); border-bottom: 1px solid rgba(255,255,255,.12); margin-bottom: 4px; }
 .videos-head { font-size: 24px; margin: 0 0 16px; }

@@ -58,7 +58,7 @@ export default function NavBar() {
         <div className={`dropdown ${menuOpen ? 'open' : ''}`} onMouseEnter={openMenu} onMouseLeave={closeMenuSoon}>
           <button
             type="button"
-            className={`dropdown-trigger ${/^\/(browse|videos$|v\/)/.test(pathname) ? 'active' : ''}`}
+            className={`dropdown-trigger ${pathname.startsWith('/browse/') ? 'active' : ''}`}
             aria-haspopup="true"
             aria-expanded={menuOpen}
             onClick={() => (menuOpen ? setMenuOpen(false) : openMenu())}
@@ -67,9 +67,6 @@ export default function NavBar() {
           </button>
           {menuOpen && (
             <div className="dropdown-menu" role="menu">
-              <Link role="menuitem" to="/videos" className="dropdown-featured" onClick={() => setMenuOpen(false)}>
-                For you
-              </Link>
               {CHANNELS.map((c) => (
                 <Link key={c.slug} role="menuitem" to={`/browse/${c.slug}`} onClick={() => setMenuOpen(false)}>
                   {c.title}
@@ -78,6 +75,7 @@ export default function NavBar() {
             </div>
           )}
         </div>
+        <NavLink to="/videos" className={({ isActive }) => (isActive || pathname.startsWith('/v/') ? 'active' : '')}>For you</NavLink>
         <NavLink to="/shorts">Shorts</NavLink>
         <NavLink to="/my-list">My List</NavLink>
         {window.native?.downloads && (
