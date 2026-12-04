@@ -16,7 +16,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { getItem, search, type SortKey, type Video } from './archive';
-import { interests, isUnwanted, sampleTags, signals, tagQuery } from '../store/interests';
+import { isUnwanted, sampleTags, signals, tagQuery } from '../store/interests';
 
 const MAX_ITEM_BYTES = 30_000_000;
 /** Any small video (search() adds mediatype:movies); your tags are added to it for personal searches. */
