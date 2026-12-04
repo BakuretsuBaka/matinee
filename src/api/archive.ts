@@ -132,6 +132,7 @@ export interface Video {
   title: string;
   durationSec?: number;
   height?: number;
+  width?: number;
   sizeBytes?: number;
   subtitles: { label: string; url: string; lang?: string; file: string }[];
 }
@@ -220,6 +221,7 @@ export function extractVideos(id: string, files: IAFile[]): Video[] {
       title: originalFile?.title || best.title || prettyName(key),
       durationSec: parseLength(best.length ?? originalFile?.length),
       height: best.height ? Number(best.height) : undefined,
+      width: best.width ? Number(best.width) : undefined,
       sizeBytes: best.size ? Number(best.size) : undefined,
       subtitles: subs,
     });

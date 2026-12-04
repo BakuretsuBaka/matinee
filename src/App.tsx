@@ -9,10 +9,11 @@ import WatchPage from './pages/WatchPage';
 import MyListPage from './pages/MyListPage';
 import SettingsPage from './pages/SettingsPage';
 import DownloadsPage from './pages/DownloadsPage';
+import ShortsPage from './pages/ShortsPage';
 
 export default function App() {
   const { pathname } = useLocation();
-  const isPlayer = pathname.startsWith('/watch/');
+  const isPlayer = pathname.startsWith('/watch/') || pathname.startsWith('/shorts');
   return (
     <div className={`app ${window.native?.platform === 'darwin' ? 'mac' : ''}`}>
       {!isPlayer && <NavBar />}
@@ -25,6 +26,7 @@ export default function App() {
         <Route path="/downloads" element={<DownloadsPage />} />
         <Route path="/title/:id" element={<TitlePage />} />
         <Route path="/watch/:id" element={<WatchPage />} />
+        <Route path="/shorts" element={<ShortsPage />} />
       </Routes>
       {!isPlayer && <UpdateBanner />}
     </div>
