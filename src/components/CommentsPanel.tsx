@@ -3,20 +3,30 @@ import { Link } from 'react-router-dom';
 import { cleanError, useAccount } from '../api/account';
 import { postReview, useReviews } from '../api/reviews';
 import { displayTitle } from '../api/titles';
+import { timeAgo as when } from '../hooks';
 
-const when = (date?: string) => {
-  if (!date) return '';
-  const t = Date.parse(date.replace(' ', 'T') + 'Z');
-  if (!Number.isFinite(t)) return date.slice(0, 10);
-  const days = Math.floor((Date.now() - t) / 86_400_000);
-  if (days < 1) return 'today';
-  if (days < 30) return `${days}d ago`;
-  if (days < 365) return `${Math.floor(days / 30)}mo ago`;
-  return `${Math.floor(days / 365)}y ago`;
-};
-
-/** Side panel with an item's archive.org reviews, and a box to add yours when logged in. */
+/** Side panel (Shorts) with an item's archive.org reviews, and a box to add yours when logged in. */
 export default function CommentsPanel({ identifier, title, onClose }: { identifier: string; title: string; onClose: () => void }) {
+  const { reviews } = useReviews(identifier);
+  return (
+    <aside className="comments-panel" onKeyDown={(e) => e.stopPropagation()}>
+      <header>
+        <div>
+          <h2>Comments{reviews ? ` · ${reviews.length}` : ''}</h2>
+          <div className="comments-of">{displayTitle(title)}</div>
+        </div>
+        <button className="btn ghost small" onClick={onClose} aria-label="Close comments">✕</button>
+      </header>
+      <Comments identifier={identifier} composerAtBottom />
+    </aside>
+  );
+}
+
+/**
+ * An item's archive.org reviews ("comments") and, when logged in, a box to post yours. Used in the Shorts
+ * side panel (composer pinned at the bottom) and on info / watch pages (composer on top, like YouTube).
+ */
+export function Comments({ identifier, composerAtBottom = false }: { identifier: string; composerAtBottom?: boolean }) {
   const { reviews, loading, error } = useReviews(identifier);
   const me = useAccount();
   const mine = me.loggedIn ? reviews?.find((r) => r.reviewer === me.screenname) : undefined;
@@ -46,17 +56,8 @@ export default function CommentsPanel({ identifier, title, onClose }: { identifi
     }
   };
 
-  return (
-    <aside className="comments-panel" onKeyDown={(e) => e.stopPropagation()}>
-      <header>
-        <div>
-          <h2>Comments{reviews ? ` · ${reviews.length}` : ''}</h2>
-          <div className="comments-of">{displayTitle(title)}</div>
-        </div>
-        <button className="btn ghost small" onClick={onClose} aria-label="Close comments">✕</button>
-      </header>
-
-      <div className="comments-list">
+  const list = (
+    <div className="comments-list">
         {loading && <div className="spinner" />}
         {error && <p className="setting-hint">Couldn’t load comments: {error}</p>}
         {reviews?.length === 0 && <p className="setting-hint">No comments yet{me.loggedIn ? '. Be the first!' : '.'}</p>}
@@ -74,6 +75,8 @@ export default function CommentsPanel({ identifier, title, onClose }: { identifi
         ))}
       </div>
 
+  );
+  const composer = (
       <footer>
         {me.loggedIn ? (
           <form
@@ -119,6 +122,11 @@ export default function CommentsPanel({ identifier, title, onClose }: { identifi
           </p>
         )}
       </footer>
-    </aside>
+  );
+  return (
+    <div className={`comments ${composerAtBottom ? 'panel' : 'inline'}`}>
+      {composerAtBottom ? list : composer}
+      {composerAtBottom ? composer : list}
+    </div>
   );
 }

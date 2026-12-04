@@ -1,0 +1,186 @@
+// YouTube-style watch page for the Videos tab: player on the left with title, actions, description and
+// comments underneath, "Up next" on the right.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { getItem, itemPageUrl, search, thumbUrl } from '../api/archive';
+import { displayTitle } from '../api/titles';
+import { Comments } from '../components/CommentsPanel';
+import { useReviews } from '../api/reviews';
+import { formatDuration, formatViews, timeAgo, useAsync } from '../hooks';
+import { interests, isUnwanted, signals, useInterests, useWatchTime, type Reaction } from '../store/interests';
+import { library, useLibrary } from '../store/library';
+import { quote, VideoCard, VIDEOS_BASE } from './VideosPage';
+
+export default function VideoPage() {
+  const { id = '' } = useParams();
+  const [params, setParams] = useSearchParams();
+  const { data: item, error, loading } = useAsync(() => getItem(id), [id]);
+  // the metadata API has no view count; one tiny search gets it
+  const { data: views } = useAsync(
+    () => search({ query: `identifier:${quote(id)}`, rows: 1 }).then((r) => r.items[0]?.downloads),
+    [id],
+  );
+  const ref = useRef<HTMLVideoElement>(null);
+  const inList = useLibrary((s) => !!s.myList[id]);
+  const reaction = useInterests().reactions[id];
+  const reviewCount = useReviews(id).reviews?.length;
+  const [moreText, setMoreText] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const video = item?.videos.find((v) => v.file === params.get('f')) ?? item?.videos[0];
+  const sig = useMemo(() => (item ? signals(item.subjects, item.creator) : undefined), [item]);
+  useWatchTime(ref, sig, video?.url);
+
+  useEffect(() => {
+    setMoreText(false);
+    window.scrollTo(0, 0);
+  }, [id]);
+
+  // resume where you left off, and keep "Continue watching" on Home up to date
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !item || !video) return;
+    const saved = library.get().progress[id];
+    const onMeta = () => {
+      if (saved?.file === video.file && saved.position < el.duration - 10) el.currentTime = saved.position;
+    };
+    let lastSave = 0;
+    const save = () => {
+      if (!el.duration || Date.now() - lastSave < 5000) return;
+      lastSave = Date.now();
+      library.saveProgress({ identifier: id, title: item.title, file: video.file, position: el.currentTime, duration: el.duration });
+    };
+    el.addEventListener('loadedmetadata', onMeta, { once: true });
+    el.addEventListener('timeupdate', save);
+    el.addEventListener('pause', save);
+    return () => {
+      el.removeEventListener('loadedmetadata', onMeta);
+      el.removeEventListener('timeupdate', save);
+      el.removeEventListener('pause', save);
+    };
+  }, [id, item, video]);
+
+  const react = (r: Reaction) => sig && interests.react(id, sig, reaction === r ? undefined : r);
+  const copyLink = () =>
+    navigator.clipboard.writeText(itemPageUrl(id)).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }, () => undefined);
+
+  if (error) return <main className="page"><div className="empty">Couldn't load this video: {error.message}</div></main>;
+  if (loading || !item) return <main className="page watch-yt"><div className="yt-player skeleton" /></main>;
+
+  const date = item.addeddate ?? item.date;
+  const description = item.description ?? '';
+  const long = description.length > 280 || description.split('\n').length > 4;
+
+  return (
+    <main className="page watch-yt">
+      <div className="yt-main">
+        <div className="yt-player">
+          {video ? (
+            <video ref={ref} key={video.url} src={video.url} poster={thumbUrl(id)} controls autoPlay playsInline />
+          ) : (
+            <div className="yt-noplay">
+              <p>No browser-playable video in this item.</p>
+              <button className="btn" onClick={() => (window.native ? window.native.openExternal(itemPageUrl(id)) : window.open(itemPageUrl(id)))}>Open on archive.org ↗</button>
+            </div>
+          )}
+        </div>
+
+        <h1 className="yt-title" title={item.title}>{displayTitle(item.title)}</h1>
+        <div className="yt-row">
+          <div className="yt-channel">
+            {item.creator ? (
+              <Link to={`/search?q=${encodeURIComponent(item.creator)}`} className="yt-avatar" title={`More from ${item.creator}`}>
+                {item.creator.trim()[0]?.toUpperCase()}
+              </Link>
+            ) : null}
+            <div>
+              <div className="yt-creator">{item.creator ?? 'Unknown uploader'}</div>
+              <div className="video-by">
+                {views != null ? formatViews(views) : ''}
+                {date ? `${views != null ? ' · ' : ''}${timeAgo(date)}` : ''}
+              </div>
+            </div>
+          </div>
+          <div className="yt-actions">
+            <span className="yt-pill">
+              <button className={reaction === 'like' ? 'on' : ''} onClick={() => react('like')} title="Like (more like this)">👍 Like</button>
+              <button className={reaction === 'dislike' ? 'on' : ''} onClick={() => react('dislike')} title="Dislike (less like this)">👎</button>
+            </span>
+            <button className="yt-pill" onClick={() => library.toggleMyList({ identifier: id, title: item.title, year: item.year })}>
+              {inList ? '✓ Saved' : '+ Save'}
+            </button>
+            <button className="yt-pill" onClick={copyLink}>{copied ? '✓ Copied' : '🔗 Copy link'}</button>
+            <Link className="yt-pill" to={`/title/${encodeURIComponent(id)}`}>Details</Link>
+          </div>
+        </div>
+
+        {item.videos.length > 1 && (
+          <div className="chip-bar yt-parts">
+            {item.videos.map((v, i) => (
+              <button key={v.file} className={`chip ${v === video ? 'on' : ''}`} onClick={() => setParams({ f: v.file }, { replace: true })}>
+                {i + 1}. {v.title}{v.durationSec ? ` · ${formatDuration(v.durationSec)}` : ''}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className={`yt-description ${moreText || !long ? 'open' : ''}`} onClick={() => long && setMoreText(true)}>
+          {date && <strong>{date.slice(0, 10)}</strong>}
+          {item.subjects.length > 0 && (
+            <span className="yt-tags">
+              {item.subjects.slice(0, 6).map((s) => (
+                <Link key={s} to={`/search?q=${encodeURIComponent(s)}`} onClick={(e) => e.stopPropagation()}>#{s.replace(/\s+/g, '')}</Link>
+              ))}
+            </span>
+          )}
+          {description && <p>{description}</p>}
+          {long && (
+            <button className="link" onClick={(e) => { e.stopPropagation(); setMoreText(!moreText); }}>
+              {moreText ? 'Show less' : '…more'}
+            </button>
+          )}
+        </div>
+
+        <section className="detail-comments">
+          <h2>{reviewCount ?? ''} Comments</h2>
+          <Comments identifier={id} />
+        </section>
+      </div>
+
+      <aside className="yt-side">
+        <UpNext id={id} creator={item.creator} subjects={item.subjects} />
+      </aside>
+    </main>
+  );
+}
+
+/** Same uploader first, then videos sharing its tags. */
+function UpNext({ id, creator, subjects }: { id: string; creator?: string; subjects: string[] }) {
+  const { data, loading } = useAsync(async () => {
+    const not = `AND -identifier:${quote(id)}`;
+    const tags = subjects.slice(0, 4).map(quote).join(' OR ');
+    const [same, related] = await Promise.all([
+      creator ? search({ query: `${VIDEOS_BASE} AND creator:${quote(creator)} ${not}`, sort: 'downloads desc', rows: 6 }) : undefined,
+      tags ? search({ query: `${VIDEOS_BASE} AND subject:(${tags}) ${not}`, sort: 'downloads desc', rows: 20 }) : undefined,
+      // nothing to go on: what's trending
+      !creator && !tags ? search({ query: VIDEOS_BASE, sort: 'week desc', rows: 20 }) : undefined,
+    ]).then(([a, b, c]) => [a?.items ?? [], [...(b?.items ?? []), ...(c?.items ?? [])]]);
+    const seen = new Set<string>();
+    return [...same, ...related].filter((i) => {
+      if (seen.has(i.identifier) || isUnwanted(i.identifier, signals(i.subject, i.creator))) return false;
+      seen.add(i.identifier);
+      return true;
+    });
+  }, [id]);
+  return (
+    <>
+      <h2 className="yt-side-head">Up next</h2>
+      {loading && Array.from({ length: 6 }, (_, i) => <div key={i} className="video-card compact"><div className="video-thumb skeleton" /></div>)}
+      {data?.map((it) => <VideoCard key={it.identifier} item={it} compact />)}
+      {data?.length === 0 && <p className="setting-hint">Nothing related found.</p>}
+    </>
+  );
+}

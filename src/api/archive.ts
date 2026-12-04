@@ -17,6 +17,7 @@ export interface SearchItem {
   downloads?: number;
   runtime?: string;
   creator?: string;
+  addeddate?: string; // ISO time it was uploaded to archive.org
 }
 
 export interface SearchPage {
@@ -40,7 +41,7 @@ export const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'titleSorter asc', label: 'A–Z' },
 ];
 
-const SEARCH_FIELDS = ['identifier', 'title', 'year', 'description', 'subject', 'downloads', 'runtime', 'creator'];
+const SEARCH_FIELDS = ['identifier', 'title', 'year', 'description', 'subject', 'downloads', 'runtime', 'creator', 'addeddate'];
 
 /** Simple LRU-ish in-memory cache so browsing back and forth doesn't refetch. */
 const cache = new Map<string, Promise<unknown>>();
@@ -80,6 +81,7 @@ function normalizeDoc(d: Record<string, unknown>): SearchItem {
     downloads: d.downloads ? Number(d.downloads) : undefined,
     runtime: first(d.runtime),
     creator: first(d.creator),
+    addeddate: first(d.addeddate),
   };
 }
 
@@ -156,6 +158,7 @@ export interface ItemDetails {
   description?: string; // plain text
   year?: number;
   date?: string;
+  addeddate?: string; // "2015-03-02 12:00:00", when it was uploaded
   creator?: string;
   runtime?: string;
   subjects: string[];
@@ -298,6 +301,7 @@ export function getItem(id: string): Promise<ItemDetails> {
       description: htmlToText(rawDescription),
       year: m.year ? Number(first(m.year)) : date ? Number(date.slice(0, 4)) || undefined : undefined,
       date,
+      addeddate: first(m.addeddate),
       creator: first(m.creator),
       runtime: first(m.runtime),
       subjects: (asArray(m.subject) ?? []).filter(Boolean),

@@ -10,6 +10,8 @@ import MyListPage from './pages/MyListPage';
 import SettingsPage from './pages/SettingsPage';
 import DownloadsPage from './pages/DownloadsPage';
 import ShortsPage from './pages/ShortsPage';
+import VideosPage from './pages/VideosPage';
+import VideoPage from './pages/VideoPage';
 
 export default function App() {
   const { pathname } = useLocation();
@@ -27,6 +29,8 @@ export default function App() {
         <Route path="/title/:id" element={<TitlePage />} />
         <Route path="/watch/:id" element={<WatchPage />} />
         <Route path="/shorts" element={<ShortsPage />} />
+        <Route path="/videos" element={<VideosPage />} />
+        <Route path="/v/:id" element={<VideoPage />} />
       </Routes>
       {!isPlayer && <UpdateBanner />}
     </div>

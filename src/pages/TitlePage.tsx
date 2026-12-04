@@ -5,6 +5,8 @@ import { QueryRow } from '../components/Row';
 import { formatDuration, useAsync } from '../hooks';
 import { useArtwork } from '../api/artwork';
 import { displayTitle } from '../api/titles';
+import { Comments } from '../components/CommentsPanel';
+import { useReviews } from '../api/reviews';
 import { library, useLibrary } from '../store/library';
 
 const quote = (s: string) => `"${s.replace(/["\\]/g, ' ')}"`;
@@ -22,6 +24,7 @@ export default function TitlePage() {
   const inList = useLibrary((s) => !!s.myList[id]);
   const progress = useLibrary((s) => s.progress[id]);
   const art = useArtwork(item && { identifier: id, title: item.title, year: item.year, imdbId: item.imdbId });
+  const reviewCount = useReviews(id).reviews?.length;
 
   if (error) return <main className="page"><div className="empty">Couldn't load this title: {error.message}</div></main>;
   if (loading || !item) return <main className="detail"><div className="detail-hero skeleton" /></main>;
@@ -99,6 +102,11 @@ export default function TitlePage() {
         )}
 
         {item.license && <div className="license">License: <code>{item.license}</code></div>}
+
+        <section className="detail-comments">
+          <h2>Comments{reviewCount != null ? ` · ${reviewCount}` : ''}</h2>
+          <Comments identifier={id} />
+        </section>
       </div>
 
       <div className="rows">

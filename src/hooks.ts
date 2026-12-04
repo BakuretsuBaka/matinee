@@ -31,6 +31,22 @@ export function useInView<T extends Element>(rootMargin = '400px') {
   return [ref, inView] as const;
 }
 
+/** "3d ago", "2y ago": for archive.org times ("2015-03-02 12:00:00" in UTC, or ISO). */
+export function timeAgo(date?: string) {
+  if (!date) return '';
+  const t = Date.parse(date.includes('T') ? date : date.replace(' ', 'T') + 'Z');
+  if (!Number.isFinite(t)) return date.slice(0, 10);
+  const days = Math.floor((Date.now() - t) / 86_400_000);
+  if (days < 1) return 'today';
+  if (days < 30) return `${days}d ago`;
+  if (days < 365) return `${Math.floor(days / 30)}mo ago`;
+  return `${Math.floor(days / 365)}y ago`;
+}
+
+const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+/** "1.2K views" (archive.org counts downloads, which for videos means plays). */
+export const formatViews = (n?: number) => `${compact.format(n ?? 0)} view${n === 1 ? '' : 's'}`;
+
 export function formatDuration(sec?: number) {
   if (!sec) return undefined;
   const h = Math.floor(sec / 3600);

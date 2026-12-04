@@ -1,7 +1,8 @@
 // Shorts: a TikTok-style feed of any short video on archive.org (up to 10 minutes, any orientation).
 // It's deliberately archive.org roulette: anything from cartoons and newsreels to home videos and mirrored
 // clips. With recommendations on, it adapts: your favourite tags get searches of their own and make up
-// most of the feed, and disliked tags are kept out.
+// most of the feed (a different weighted-random mix of them each round), and disliked tags and uploaders
+// are kept out.
 //
 // archive.org's search has no usable length field (runtime is almost never filled in), so searches are
 // limited to small items (MAX_ITEM_BYTES, which keeps out feature films and huge archives), then each
@@ -15,7 +16,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { getItem, search, type SortKey, type Video } from './archive';
-import { interests, isUnwanted, tagQuery, topTags } from '../store/interests';
+import { interests, isUnwanted, sampleTags, signals, tagQuery } from '../store/interests';
 
 const MAX_ITEM_BYTES = 30_000_000;
 /** Any small video (search() adds mediatype:movies); your tags are added to it for personal searches. */
@@ -54,6 +55,9 @@ export interface Short {
 }
 
 export const shortKey = (identifier: string, file: string) => `${identifier}/${file}`;
+
+/** The clip's tags and uploader, for recommendations. */
+export const shortSignals = (s: Short) => signals(s.subjects, s.creator);
 
 export function isShortVideo(v: Video) {
   return !!(v.durationSec && v.durationSec <= MAX_SECONDS);
@@ -121,7 +125,7 @@ function loadCache(): Short[] {
   const c = readJson<{ at: number; shorts: Short[] } | null>(CACHE_KEY, null);
   if (!c || Date.now() - c.at > CACHE_MAX_AGE) return [];
   return shuffle(
-    c.shorts.filter((s) => s?.video?.url && !watched.has(s.key) && !watchedItems.has(s.identifier) && !isUnwanted(s.key, s.subjects ?? [])),
+    c.shorts.filter((s) => s?.video?.url && !watched.has(s.key) && !watchedItems.has(s.identifier) && !isUnwanted(s.key, shortSignals({ ...s, subjects: s.subjects ?? [] }))),
   );
 }
 
@@ -174,8 +178,10 @@ function add(clips: Short[]) {
       !seen.has(s.key) &&
       !watched.has(s.key) &&
       !watchedItems.has(s.identifier) &&
-      !isUnwanted(s.key, s.subjects) &&
-      !creatorFull(s),
+      !isUnwanted(s.key, shortSignals(s)) &&
+      !creatorFull(s) &&
+      // leaning towards things you've skipped or disliked, but not clearly unwanted: show only half of them
+      !(interests.tagScore(shortSignals(s)) < 0 && Math.random() < 0.5),
   );
   if (!fresh.length) return 0;
   fresh.forEach((s) => {
@@ -279,7 +285,8 @@ export function loadMoreShorts(): Promise<void> {
   if (state.done) return Promise.resolve();
   loadingRun = (async () => {
     set({ loading: true, error: undefined });
-    const tags = tagQuery(topTags(interests.get(), 5));
+    // a fresh weighted-random handful of your tags each round, not always the same top five
+    const tags = tagQuery(sampleTags(4));
     const general = Array.from({ length: GENERAL_LANES }, (_, lane) => source(SHORTS_QUERY, 1, lane, true));
     // two lanes for your tags, each taking two turns: about 4 of every 7 clips match your interests
     const personal = tags ? [0, 1].map((lane) => source(`${SHORTS_QUERY} AND ${tags}`, 2, lane)) : [];
@@ -312,7 +319,7 @@ export function loadMoreShorts(): Promise<void> {
 /** After a dislike: drop upcoming clips (after `index`) that you now don't want, so they never come up. */
 export function pruneUnwanted(index: number) {
   const later = state.shorts.slice(index + 1);
-  const kept = later.filter((s) => !isUnwanted(s.key, s.subjects));
+  const kept = later.filter((s) => !isUnwanted(s.key, shortSignals(s)));
   if (kept.length !== later.length) {
     set({ shorts: [...state.shorts.slice(0, index + 1), ...kept] });
     saveCache();

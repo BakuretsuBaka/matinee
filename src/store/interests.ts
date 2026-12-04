@@ -11,6 +11,11 @@ const MIN_SECONDS = 60; // a tag needs about a minute of watching before it coun
 const LIKE_SECONDS = 300;
 const DISLIKE_SECONDS = -600;
 const MAX_REACTIONS = 3000;
+// implicit signals from the Shorts feed: swiping away within a moment is a mild "not for me", sitting
+// through a clip until it loops is a mild "more like this"
+const SKIP_SECONDS = -20;
+const FINISH_SECONDS = 45;
+const CREATOR_PREFIX = 'by:';
 
 export type Reaction = 'like' | 'dislike';
 
@@ -52,6 +57,17 @@ function commit(next: InterestState) {
   } catch {}
   listeners.forEach((l) => l());
 }
+
+/**
+ * What a video is "about" for recommendations: its tags plus who uploaded it, so a favourite channel
+ * counts even when its tags are all over the place. Pass this to record / react / useWatchTime / isUnwanted.
+ */
+export function signals(subjects: string[] | undefined, creator?: string): string[] {
+  const who = creator?.split(/[;,]/)[0].trim().slice(0, 37);
+  return [...(subjects ?? []), ...(who ? [CREATOR_PREFIX + who] : [])];
+}
+const isCreator = (key: string) => key.startsWith(CREATOR_PREFIX);
+const displayLabel = (label: string) => (isCreator(label) ? `by ${label.slice(CREATOR_PREFIX.length)}` : label);
 
 export function normTag(raw: string): string | undefined {
   const t = raw.replace(/^#+/, '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -112,6 +128,16 @@ export const interests = {
     commit({ ...state, reactions, tags });
   },
 
+  /** Swiped away within a moment (and not liked): a small step away from these tags. */
+  skipped(subjects: string[]) {
+    if (state.enabled) commit({ ...state, tags: addToTags(state.tags, subjects, SKIP_SECONDS) });
+  },
+
+  /** Watched to the end (it looped): a bonus on top of the watching time itself. */
+  finished(subjects: string[]) {
+    if (state.enabled) commit({ ...state, tags: addToTags(state.tags, subjects, FINISH_SECONDS) });
+  },
+
   /** Net score of these tags: below zero means mostly things you disliked. */
   tagScore(subjects: string[]) {
     if (!state.enabled) return 0;
@@ -140,16 +166,34 @@ export interface TopTag {
   minutes: number;
 }
 
-/** Your strongest interests, best first (empty when recommendations are off). */
+/** Your strongest interests (tags, not uploaders), best first (empty when recommendations are off). */
 export function topTags(s: InterestState = state, n = 6): TopTag[] {
   if (!s.enabled) return [];
   const now = Date.now();
   return Object.entries(s.tags)
+    .filter(([key]) => !isCreator(key))
     .map(([key, t]) => ({ key, label: t.label, score: decayed(t, now) }))
     .filter((t) => t.score >= MIN_SECONDS)
     .sort((a, b) => b.score - a.score)
     .slice(0, n)
     .map(({ key, label, score }) => ({ key, label, minutes: Math.round(score / 60) }));
+}
+
+/**
+ * A few of your interests picked at random, stronger ones more often. Searching for a fresh mix each time
+ * keeps the feed from circling the same five tags, and lets smaller interests come up now and then.
+ */
+export function sampleTags(n = 4, s: InterestState = state): TopTag[] {
+  const pool = topTags(s, 25);
+  const picked: TopTag[] = [];
+  while (picked.length < n && pool.length) {
+    const weights = pool.map((t) => Math.sqrt(t.minutes + 1));
+    let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+    let i = 0;
+    while (i < pool.length - 1 && (r -= weights[i]) > 0) i++;
+    picked.push(...pool.splice(i, 1));
+  }
+  return picked;
 }
 
 /** Tags you've mostly disliked, most disliked first (empty when recommendations are off). */
@@ -161,7 +205,7 @@ export function dislikedTags(s: InterestState = state, n = 12): TopTag[] {
     .filter((t) => t.score <= -MIN_SECONDS)
     .sort((a, b) => a.score - b.score)
     .slice(0, n)
-    .map(({ key, label, score }) => ({ key, label, minutes: Math.round(-score / 60) }));
+    .map(({ key, label, score }) => ({ key, label: displayLabel(label), minutes: Math.round(-score / 60) }));
 }
 
 /** True for content you've said you don't want: a disliked clip, or tags that are mostly dislikes. */

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { itemPageUrl, thumbUrl } from '../api/archive';
-import { ensureShort, isLandscape, loadMoreShorts, markWatched, pruneUnwanted, useShorts, type Short } from '../api/shorts';
+import { ensureShort, isLandscape, loadMoreShorts, markWatched, pruneUnwanted, shortSignals, useShorts, type Short } from '../api/shorts';
 import { displayTitle } from '../api/titles';
 import { interests, useInterests, useWatchTime, type Reaction } from '../store/interests';
 import CommentsPanel from '../components/CommentsPanel';
@@ -36,7 +36,7 @@ export default function ShortsPage() {
 
   // like / dislike: shape what comes next (with recommendations on); a dislike also skips ahead
   const react = (s: Short, index: number, r: Reaction | undefined) => {
-    interests.react(s.key, s.subjects, r);
+    interests.react(s.key, shortSignals(s), r);
     if (r && !interests.get().enabled && !hintShown) {
       hintShown = true;
       setHint(true);
@@ -233,7 +233,8 @@ function ShortSlide({
   const landscape = isLandscape(short.video);
   const inList = useLibrary((s) => !!s.myList[short.identifier]);
   const reaction = useInterests().reactions[short.key];
-  useWatchTime(ref, short.subjects, short.key);
+  const sig = useMemo(() => shortSignals(short), [short]);
+  useWatchTime(ref, sig, short.key);
   const comments = useReviews(load ? short.identifier : undefined).reviews; // only for clips near the screen
   const [copied, setCopied] = useState(false);
   // the clip's archive.org page: the one link that opens for anyone, with or without Matinee
@@ -255,7 +256,25 @@ function ShortSlide({
     v.currentTime = 0;
     v.play().then(() => setPaused(false), () => setPaused(true));
     const seen = setTimeout(() => markWatched(short.key), 600); // shown at all = don't show again
-    return () => clearTimeout(seen);
+    // implicit feedback: swiped away within 2 s (and not liked) = a small minus; watched until it loops
+    // back to the start = a small plus (once per time on screen)
+    const shownAt = Date.now();
+    let finished = false;
+    let last = 0;
+    const onTime = () => {
+      if (!finished && v.duration > 3 && last > v.duration - 1.5 && v.currentTime < 1) {
+        finished = true;
+        interests.finished(sig);
+      }
+      last = v.currentTime;
+    };
+    v.addEventListener('timeupdate', onTime);
+    return () => {
+      clearTimeout(seen);
+      v.removeEventListener('timeupdate', onTime);
+      if (Date.now() - shownAt < 2000 && !interests.get().reactions[short.key]) interests.skipped(sig);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, short.key]);
 
   const toggle = () => {

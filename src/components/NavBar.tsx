@@ -75,6 +75,7 @@ export default function NavBar() {
             </div>
           )}
         </div>
+        <NavLink to="/videos" className={({ isActive }) => (isActive || pathname.startsWith('/v/') ? 'active' : '')}>Videos</NavLink>
         <NavLink to="/shorts">Shorts</NavLink>
         <NavLink to="/my-list">My List</NavLink>
         {window.native?.downloads && (
