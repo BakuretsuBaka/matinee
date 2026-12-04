@@ -267,3 +267,10 @@ button, select, input { font: inherit; color: inherit; }
 .short-progress div { height: 100%; background: var(--accent); }
 .shorts-status { height: 100vh; display: grid; place-items: center; align-content: center; gap: 12px; color: var(--muted); scroll-snap-align: start; }
 .shorts-nav { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 12px; z-index: 5; }
+
+/* ---------- Recommendations ---------- */
+.interest-tags { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0 14px; }
+.tag-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border-radius: 999px; font-size: 13px;
+  background: #0f0f14; border: 1px solid #3a3a44; }
+.tag-chip button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; }
+.tag-chip button:hover { color: var(--fg); }

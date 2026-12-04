@@ -7,11 +7,12 @@
 
 import { useSyncExternalStore } from 'react';
 import { getItem, search, type Video } from './archive';
+import { interests, tagQuery, topTags } from '../store/interests';
 
 export const SHORTS_QUERY =
   '(collection:tiktoks OR subject:shorts OR subject:"youtube shorts" OR subject:tiktok OR subject:"vertical video")';
 const MAX_SECONDS = 10 * 60;
-const PAGE_ROWS = 40;
+const PAGE_ROWS = 30;
 const PER_ITEM = 25; // cap clips taken from one channel archive so it can't flood the feed
 const CONCURRENCY = 6;
 
@@ -20,6 +21,7 @@ export interface Short {
   identifier: string;
   title: string; // the item's title for single clips, the clip's own title inside channel archives
   creator?: string;
+  subjects: string[]; // archive.org tags, for on-device recommendations
   video: Video;
 }
 
@@ -37,6 +39,7 @@ async function shortsFromItem(identifier: string): Promise<Short[]> {
     identifier,
     title: clips.length > 1 || item.videos.length > 1 ? video.title : item.title,
     creator: item.creator,
+    subjects: item.subjects,
     video,
   }));
 }
@@ -66,7 +69,6 @@ interface FeedState {
 }
 
 let state: FeedState = { shorts: [], loading: false, done: false };
-let page = 0;
 const seen = new Set<string>();
 const listeners = new Set<() => void>();
 
@@ -75,24 +77,56 @@ function set(patch: Partial<FeedState>) {
   listeners.forEach((l) => l());
 }
 
-/** Load the next page of search results and add the clips that qualify. */
+// Paging per search: the general shorts search, plus one for your top tags when recommendations are on.
+const sources = new Map<string, { page: number; done: boolean }>();
+
+async function fetchPage(query: string): Promise<Short[]> {
+  const src = sources.get(query) ?? { page: 0, done: false };
+  sources.set(query, src);
+  if (src.done) return [];
+  src.page += 1;
+  let res;
+  try {
+    res = await search({ query, sort: 'week desc', rows: PAGE_ROWS, page: src.page });
+  } catch (e) {
+    src.page -= 1; // let a retry fetch the same page again
+    throw e;
+  }
+  if (src.page * PAGE_ROWS >= res.total) src.done = true;
+  return (await mapLimit(res.items, CONCURRENCY, (it) => shortsFromItem(it.identifier).catch(() => []))).flat();
+}
+
+/** Two picks from your interests, then one from everything, so the feed still shows you new things. */
+function blend(personal: Short[], general: Short[]): Short[] {
+  const out: Short[] = [];
+  let p = 0;
+  let g = 0;
+  while (p < personal.length || g < general.length) {
+    for (let k = 0; k < 2 && p < personal.length; k++) out.push(personal[p++]);
+    if (g < general.length) out.push(general[g++]);
+  }
+  return out;
+}
+
+/** Load the next batch of clips and add the ones that qualify. */
 export async function loadMoreShorts() {
   if (state.loading || state.done) return;
   set({ loading: true, error: undefined });
   try {
-    // a page can turn up nothing usable (all landscape / long); keep going a few pages before giving up
+    const tags = tagQuery(topTags(interests.get(), 5));
+    const personalQuery = tags && `${SHORTS_QUERY} AND ${tags}`;
+    // a batch can turn up nothing usable (all landscape / long); keep going a few times before giving up
     for (let tries = 0; tries < 4; tries++) {
-      page += 1;
-      const res = await search({ query: SHORTS_QUERY, sort: 'week desc', rows: PAGE_ROWS, page });
-      const found = (await mapLimit(res.items, CONCURRENCY, (it) => shortsFromItem(it.identifier).catch(() => [])))
-        .flat()
-        .filter((s) => !seen.has(s.key) && seen.add(s.key));
-      const done = page * PAGE_ROWS >= res.total;
+      const [general, personal] = await Promise.all([
+        fetchPage(SHORTS_QUERY),
+        personalQuery ? fetchPage(personalQuery).catch(() => []) : Promise.resolve([]),
+      ]);
+      const found = blend(personal, general).filter((s) => !seen.has(s.key) && seen.add(s.key));
+      const done = sources.get(SHORTS_QUERY)!.done && (!personalQuery || sources.get(personalQuery)!.done);
       set({ shorts: [...state.shorts, ...found], done });
       if (found.length || done) break;
     }
   } catch (e) {
-    page = Math.max(0, page - 1); // let a retry fetch the same page again
     set({ error: e instanceof Error ? e.message : String(e) });
   } finally {
     set({ loading: false });

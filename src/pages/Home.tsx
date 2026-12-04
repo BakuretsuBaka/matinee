@@ -5,12 +5,20 @@ import PosterCard from '../components/PosterCard';
 import { QueryRow, Shelf } from '../components/Row';
 import ShortsRow from '../components/ShortsRow';
 import { useLibrary } from '../store/library';
+import { tagQuery, topTags, useInterests } from '../store/interests';
+
+/** Where "Recommended for you" looks: the same collections as the home channels, not the shorts mirrors. */
+const MOVIE_COLLECTIONS =
+  'collection:(feature_films OR SciFi_Horror OR Film_Noir OR Comedy_Films OR silent_films OR animationandcartoons OR classic_tv OR short_films OR prelinger)';
 
 export default function Home() {
   const progressMap = useLibrary((s) => s.progress);
   const myListMap = useLibrary((s) => s.myList);
   const progress = useMemo(() => Object.values(progressMap).sort((a, b) => b.updatedAt - a.updatedAt), [progressMap]);
   const myList = useMemo(() => Object.values(myListMap).sort((a, b) => b.addedAt - a.addedAt), [myListMap]);
+  const interestState = useInterests();
+  const recTags = useMemo(() => topTags(interestState, 5), [interestState]);
+  const recQuery = tagQuery(recTags);
 
   return (
     <main className="home">
@@ -34,6 +42,13 @@ export default function Home() {
           <Shelf title="My List" link="/my-list">
             {myList.map((m) => <PosterCard key={m.identifier} id={m.identifier} title={m.title} year={m.year} />)}
           </Shelf>
+        )}
+        {recQuery && (
+          <QueryRow
+            title={`Recommended for you · ${recTags.slice(0, 3).map((t) => t.label).join(', ')}`}
+            query={`${MOVIE_COLLECTIONS} AND ${recQuery}`}
+            sort="downloads desc"
+          />
         )}
         {CHANNELS.map((c) => (
           <QueryRow key={c.slug} title={c.title} query={c.query} sort={c.sort} link={`/browse/${c.slug}`} />

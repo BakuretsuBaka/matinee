@@ -5,6 +5,7 @@ import { downloadKey, localVideoUrl, torrentStreamUrl, useDownloadMap, useDownlo
 import { useAsync } from '../hooks';
 import { library } from '../store/library';
 import { displayTitle } from '../api/titles';
+import { useWatchTime } from '../store/interests';
 
 /** Item details from archive.org, or, when offline, rebuilt from this item's finished downloads. */
 async function loadItem(id: string): Promise<ItemDetails> {
@@ -199,6 +200,9 @@ export default function WatchPage() {
       window.removeEventListener('mousemove', wake);
     };
   }, []);
+
+  // On-device recommendations (opt-in): credit playing time to this item's tags.
+  useWatchTime(videoRef, item?.subjects, src);
 
   // Keyboard shortcuts (when the <video> itself doesn't have focus).
   useEffect(() => {

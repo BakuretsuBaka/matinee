@@ -4,6 +4,7 @@ import { artworkCacheStats, clearArtworkCache } from '../api/artwork';
 import { useUpdateStatus } from '../updates';
 import { formatBytes, useDownloads } from '../api/downloads';
 import { hasBuiltInTmdbKey, testTmdbKey, tmdbSettings, useTmdbKey } from '../api/tmdb';
+import { interests, topTags, useInterests } from '../store/interests';
 
 function updateText(u?: UpdateStatus) {
   if (!u) return 'Updates are only available in the desktop app.';
@@ -30,6 +31,8 @@ export default function SettingsPage() {
   const update = useUpdateStatus();
   const dl = useDownloads();
   const dls = dl?.settings;
+  const interestState = useInterests();
+  const myTags = topTags(interestState, 12);
 
   const save = async () => {
     tmdbSettings.setKey(draft);
@@ -151,6 +154,46 @@ export default function SettingsPage() {
           </label>
         </section>
       )}
+
+      <section className="settings-card">
+        <h2>Recommendations</h2>
+        <label className="setting-row">
+          <div>
+            <div className="setting-label">Learn from what I watch</div>
+            <div className="setting-hint">
+              Counts how long you watch videos with each archive.org tag, on this computer only. Your favourite tags
+              then add a “Recommended for you” row on Home and mix more matching clips into Shorts. Older viewing
+              slowly fades out.
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            className="toggle"
+            checked={interestState.enabled}
+            onChange={(e) => interests.setEnabled(e.target.checked)}
+          />
+        </label>
+        {interestState.enabled && (
+          <div className="interest-tags">
+            {myTags.length ? (
+              myTags.map((t) => (
+                <span key={t.key} className="tag-chip" title={`About ${t.minutes} min watched`}>
+                  {t.label}
+                  <button onClick={() => interests.forget(t.key)} aria-label={`Forget ${t.label}`}>×</button>
+                </span>
+              ))
+            ) : (
+              <span className="setting-hint">No favourite tags yet. Watch a few things and they'll show up here.</span>
+            )}
+          </div>
+        )}
+        {Object.keys(interestState.tags).length > 0 && (
+          <div className="cache-row">
+            <span>Your viewing history for recommendations is stored only on this computer.</span>
+            <button className="btn ghost small" onClick={() => interests.clear()}>Forget everything</button>
+          </div>
+        )}
+      </section>
 
       <section className="settings-card">
         <h2>Updates</h2>

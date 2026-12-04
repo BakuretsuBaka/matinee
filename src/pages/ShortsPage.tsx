@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ensureShort, loadMoreShorts, useShorts, type Short } from '../api/shorts';
 import { displayTitle } from '../api/titles';
+import { useWatchTime } from '../store/interests';
 
 /**
  * Full-screen vertical feed: one clip per screen, scroll / swipe / ↑↓ to move, the visible clip plays.
@@ -107,6 +108,7 @@ function ShortSlide({ short, index, active, near, muted }: { short: Short; index
   const ref = useRef<HTMLVideoElement>(null);
   const [paused, setPaused] = useState(false);
   const [progress, setProgress] = useState(0);
+  useWatchTime(ref, short.subjects, short.key);
 
   useEffect(() => {
     const v = ref.current;
