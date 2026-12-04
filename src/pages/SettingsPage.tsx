@@ -5,6 +5,7 @@ import { useUpdateStatus } from '../updates';
 import { formatBytes, useDownloads } from '../api/downloads';
 import { hasBuiltInTmdbKey, testTmdbKey, tmdbSettings, useTmdbKey } from '../api/tmdb';
 import { dislikedTags, interests, topTags, useInterests } from '../store/interests';
+import { setStartPage, useStartPage, type StartPage } from '../store/startPage';
 import { account, cleanError, useAccount } from '../api/account';
 
 function updateText(u?: UpdateStatus) {
@@ -109,6 +110,7 @@ export default function SettingsPage() {
   const dl = useDownloads();
   const dls = dl?.settings;
   const interestState = useInterests();
+  const startPage = useStartPage();
   const myTags = topTags(interestState, 12);
   const lessTags = dislikedTags(interestState, 12);
 
@@ -129,6 +131,23 @@ export default function SettingsPage() {
   return (
     <main className="page settings">
       <div className="page-head"><h1>Settings</h1></div>
+
+      <section className="settings-card">
+        <h2>Start page</h2>
+        <div className="setting-row">
+          <div>
+            <div className="setting-label">Open Matinee in</div>
+            <div className="setting-hint">
+              Also where the Matinee logo takes you. <strong>For you</strong>: one feed of videos picked for you.{' '}
+              <strong>TV</strong>: rows of channels, Continue watching and My List.
+            </div>
+          </div>
+          <select value={startPage} onChange={(e) => setStartPage(e.target.value as StartPage)}>
+            <option value="foryou">For you</option>
+            <option value="tv">TV</option>
+          </select>
+        </div>
+      </section>
 
       <section className="settings-card">
         <h2>Artwork</h2>
@@ -246,7 +265,7 @@ export default function SettingsPage() {
               tag, so a tag that's on everything you scroll past counts less than one you watch whenever it comes
               up. What you watched in the last few hours counts extra. Each video is weighed on all its tags together:
               the more it matches what you watch, the more often it comes up in Videos, Shorts and “Recommended for
-              you” on Home; the more it leans towards what you skip or dislike, the rarer it gets, but it never
+              you” on TV; the more it leans towards what you skip or dislike, the rarer it gets, but it never
               disappears for good (only videos you disliked yourself do). Older viewing slowly fades out.
             </div>
           </div>

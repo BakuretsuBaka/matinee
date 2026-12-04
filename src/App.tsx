@@ -1,4 +1,5 @@
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { startPath, useStartPage } from './store/startPage';
 import NavBar from './components/NavBar';
 import UpdateBanner from './components/UpdateBanner';
 import Home from './pages/Home';
@@ -16,11 +17,14 @@ import VideoPage from './pages/VideoPage';
 export default function App() {
   const { pathname } = useLocation();
   const isPlayer = pathname.startsWith('/watch/');
+  const start = useStartPage();
   return (
     <div className={`app ${window.native?.platform === 'darwin' ? 'mac' : ''}`}>
       {!isPlayer && <NavBar />}
       <Routes>
-        <Route path="/" element={<Home />} />
+        {/* "/" opens whichever mode is the start page (Settings) */}
+        <Route path="/" element={<Navigate to={startPath(start)} replace />} />
+        <Route path="/tv" element={<Home />} />
         <Route path="/browse/:slug" element={<ChannelPage />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="/my-list" element={<MyListPage />} />

@@ -54,7 +54,8 @@ export default function NavBar() {
     <header className={`navbar ${scrolled ? 'solid' : ''}`}>
       <Link to="/" className="logo">MATINEE</Link>
       <nav>
-        <NavLink to="/" end>Home</NavLink>
+        <NavLink to="/videos" className={({ isActive }) => (isActive || pathname.startsWith('/v/') ? 'active' : '')}>For you</NavLink>
+        <NavLink to="/tv">TV</NavLink>
         <div className={`dropdown ${menuOpen ? 'open' : ''}`} onMouseEnter={openMenu} onMouseLeave={closeMenuSoon}>
           <button
             type="button"
@@ -75,7 +76,6 @@ export default function NavBar() {
             </div>
           )}
         </div>
-        <NavLink to="/videos" className={({ isActive }) => (isActive || pathname.startsWith('/v/') ? 'active' : '')}>For you</NavLink>
         <NavLink to="/shorts">Shorts</NavLink>
         <NavLink to="/my-list">My List</NavLink>
         {window.native?.downloads && (

@@ -1,4 +1,4 @@
-// "For you" (its own nav tab; "Recommended for you" on Home links here too), like YouTube's home page: no categories or rows, just one endless grid of videos from
+// "For you" (its own nav tab; "Recommended for you" on TV links here too), like YouTube's home page: no categories or rows, just one endless grid of videos from
 // anywhere on archive.org that the app thinks you'd like. Each page of the feed mixes
 //  - popular videos (a random page of all-time or this-week popularity, leaning towards the top),
 //  - with recommendations on, videos matching a weighted-random handful of your tags (and twice as many),
@@ -100,11 +100,12 @@ function Guide({ tags }: { tags: { key: string; label: string }[] }) {
   return (
     <nav className="yt-guide">
       <NavLink to="/videos" end><span>⌂</span>For you</NavLink>
+      <NavLink to="/tv"><span>▤</span>TV</NavLink>
       <NavLink to="/shorts"><span>▶</span>Shorts</NavLink>
       <hr />
       <div className="yt-guide-head">You</div>
       <NavLink to="/my-list"><span>☆</span>Saved{saved ? <em>{saved}</em> : null}</NavLink>
-      <NavLink to="/" end><span>↺</span>Continue watching{watching ? <em>{watching}</em> : null}</NavLink>
+      <Link to="/tv"><span>↺</span>Continue watching{watching ? <em>{watching}</em> : null}</Link>
       <NavLink to="/settings"><span>⚙</span>Settings</NavLink>
       {tags.length > 0 && (
         <>
