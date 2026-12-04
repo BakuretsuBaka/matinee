@@ -15,12 +15,12 @@
 //  - clips you've already seen are left out.
 
 import { useSyncExternalStore } from 'react';
-import { getItem, PLAYABLE_QUERY, search, type SortKey, type Video } from './archive';
+import { getItem, NATIVE_QUERY, search, type SortKey, type Video } from './archive';
 import { isUnwanted, likeBoost, normTag, sampleTags, signals, tagQuery } from '../store/interests';
 
 const MAX_ITEM_BYTES = 30_000_000;
 /** Any small video (search() adds mediatype:movies); your tags are added to it for personal searches. */
-export const SHORTS_QUERY = `item_size:[* TO ${MAX_ITEM_BYTES}] AND ${PLAYABLE_QUERY}`;
+export const SHORTS_QUERY = `item_size:[* TO ${MAX_ITEM_BYTES}] AND ${NATIVE_QUERY}`;
 const GENERAL_LANES = 3; // parallel random searches over everything, so one slow answer doesn't stall the feed
 const MAX_SECONDS = 10 * 60;
 const PAGE_ROWS = 20;
@@ -61,7 +61,7 @@ export const shortKey = (identifier: string, file: string) => `${identifier}/${f
 export const shortSignals = (s: Short) => signals(s.subjects, s.creator, s.collections);
 
 export function isShortVideo(v: Video) {
-  return !!(v.durationSec && v.durationSec <= MAX_SECONDS);
+  return !!(v.durationSec && v.durationSec <= MAX_SECONDS && !v.transcode); // Shorts must start instantly
 }
 
 /** Wider than tall: shown fitted into the portrait frame, with a fullscreen button. */

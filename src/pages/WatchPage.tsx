@@ -6,6 +6,8 @@ import { useAsync } from '../hooks';
 import { library } from '../store/library';
 import { displayTitle } from '../api/titles';
 import { signals, useWatchTime } from '../store/interests';
+import { useConverted } from '../api/transcode';
+import ConvertedBar from '../components/ConvertedBar';
 
 /** Item details from archive.org, or, when offline, rebuilt from this item's finished downloads. */
 async function loadItem(id: string): Promise<ItemDetails> {
@@ -51,16 +53,24 @@ export default function WatchPage() {
   // Play the downloaded copy when there is one (works offline, no buffering).
   const local = video ? downloads.get(downloadKey(id, video.file)) : undefined;
   const localDone = local?.status === 'done' ? local : undefined;
+  // formats Chromium can't play go through the converter, starting where you left off
+  const saved = library.get().progress[id];
+  const resumeAt = saved && video && saved.file === video.file && saved.position < saved.duration - 30 ? saved.position : 0;
+  const converted = useConverted(video, localDone?.key, resumeAt);
+  const convertedRef = useRef(converted);
+  convertedRef.current = converted;
   const src =
     video && downloadsLoaded
-      ? localDone
-        ? localVideoUrl(localDone.key)
-        : viaTorrent
-          ? torrentStreamUrl(id, video.file)
-          : video.url
+      ? converted.active
+        ? converted.src
+        : localDone
+          ? localVideoUrl(localDone.key)
+          : viaTorrent
+            ? torrentStreamUrl(id, video.file)
+            : video.url
       : undefined;
   // Streaming from archive.org can fall back to BitTorrent (if enabled) when it fails or stalls.
-  const canFallback = torrentEnabled && !localDone && !viaTorrent;
+  const canFallback = torrentEnabled && !localDone && !viaTorrent && !converted.active;
   const canFallbackRef = useRef(canFallback);
   canFallbackRef.current = canFallback;
 
@@ -150,13 +160,17 @@ export default function WatchPage() {
     if (!el || !item || !video) return;
     setPlayError(undefined);
     const saved = library.get().progress[id];
+    const conv = convertedRef.current;
     const onLoaded = () => {
-      if (saved && saved.file === video.file && saved.position < el.duration - 30) el.currentTime = saved.position;
+      // (a converted stream already starts at the resume point)
+      if (!conv.active && saved && saved.file === video.file && saved.position < el.duration - 30) el.currentTime = saved.position;
       el.play().catch(() => {});
     };
     const save = () => {
-      if (!el.duration || !Number.isFinite(el.duration)) return;
-      library.saveProgress({ identifier: id, title: item.title, file: video.file, position: el.currentTime, duration: el.duration });
+      const duration = conv.active ? conv.duration : el.duration;
+      if (!duration || !Number.isFinite(duration)) return;
+      const position = (conv.active ? conv.offset : 0) + el.currentTime;
+      library.saveProgress({ identifier: id, title: item.title, file: video.file, position, duration });
     };
     const timer = setInterval(() => !el.paused && save(), 5000);
     const onEnded = () => {
@@ -166,9 +180,11 @@ export default function WatchPage() {
     const onError = () => {
       if (canFallbackRef.current) return; // the fallback watcher switches to BitTorrent instead
       setPlayError(
-        viaTorrent
-          ? 'This video could not be played over BitTorrent either.'
-          : 'This video could not be played. The file may be in a format Chromium cannot decode.',
+        conv.active
+          ? 'This video could not be converted for playback.'
+          : viaTorrent
+            ? 'This video could not be played over BitTorrent either.'
+            : 'This video could not be played. The file may be in a format Chromium cannot decode.',
       );
     };
     el.addEventListener('loadedmetadata', onLoaded);
@@ -184,7 +200,7 @@ export default function WatchPage() {
       el.removeEventListener('error', onError);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, video, next, id, navigate, src]);
+  }, [item, video, next, id, navigate, src, converted.duration]);
 
   // Auto-hide the overlay after the mouse stops moving.
   useEffect(() => {
@@ -213,8 +229,10 @@ export default function WatchPage() {
       if (e.key === 'Escape' && !document.fullscreenElement) navigate(-1);
       if (document.activeElement === el) return; // native controls handle the rest
       if (e.key === ' ' || e.key === 'k') { e.preventDefault(); el.paused ? el.play() : el.pause(); }
-      if (e.key === 'ArrowRight' || e.key === 'l') el.currentTime += 10;
-      if (e.key === 'ArrowLeft' || e.key === 'j') el.currentTime -= 10;
+      const conv = convertedRef.current;
+      const jump = (d: number) => (conv.active ? conv.seek(conv.offset + el.currentTime + d) : (el.currentTime += d));
+      if (e.key === 'ArrowRight' || e.key === 'l') jump(10);
+      if (e.key === 'ArrowLeft' || e.key === 'j') jump(-10);
       if (e.key === 'f') document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen();
       if (e.key === 'm') el.muted = !el.muted;
     };
@@ -228,7 +246,7 @@ export default function WatchPage() {
   return (
     <div className={`player ${chrome ? '' : 'idle'}`}>
       {video && src && (
-        <video ref={videoRef} key={src} src={src} controls autoPlay preload="auto">
+        <video ref={videoRef} key={src} src={src} className={converted.active ? 'converted' : undefined} controls autoPlay preload="auto">
           {subs.map((s) => <track key={s.src} kind="subtitles" src={s.src} label={s.label} srcLang={s.lang} />)}
         </video>
       )}
@@ -245,6 +263,7 @@ export default function WatchPage() {
           </button>
         )}
       </div>
+      {converted.active && src && <ConvertedBar videoRef={videoRef} converted={converted} />}
       {playError && <div className="player-error">{playError}</div>}
       {notice && <div className="player-notice">{notice}</div>}
     </div>

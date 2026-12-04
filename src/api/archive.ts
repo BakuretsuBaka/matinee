@@ -142,6 +142,8 @@ export interface Video {
   width?: number;
   sizeBytes?: number;
   subtitles: { label: string; url: string; lang?: string; file: string }[];
+  /** Not playable by Chromium as-is: converted on the fly by the bundled ffmpeg (see api/transcode.ts). */
+  transcode?: boolean;
 }
 
 /** A review on archive.org; Matinee shows these as comments. */
@@ -171,13 +173,25 @@ export interface ItemDetails {
   reviews: Review[]; // newest first
 }
 
-// Formats Chromium (Electron) can decode natively. Theora/MPEG-2/AVI/etc. are skipped.
+// Formats Chromium (Electron) can decode natively. Everything else is converted (see CONVERTIBLE_FORMAT).
 const PLAYABLE = /^(h\.264( IA| HD)?|MPEG4|512Kb MPEG4|h\.264 720P|WebM)$/i;
+/** Video files in other formats, which the app converts with ffmpeg as you watch. */
+const CONVERTIBLE_FORMAT =
+  /^(MPEG1|MPEG2|MPEG-?TS|h\.264\/MPEG2-TS|Cinepack|Windows Media|QuickTime|Matroska|Ogg Video|Flash Video|AVI|DivX|Xvid|Motion JPEG|DV|3GP|Real ?Media|h\.265|HEVC|ProRes|VP8|VP9|AV1)/i;
+const VIDEO_EXT = /\.(avi|mpe?g|mp[24]|m[12]v|m4v|vob|wmv|asf|mov|qt|mkv|webm|ogv|flv|f4v|ts|m2ts|mts|3gp|3g2|dv|rm|rmvb|divx|xvid|mxf)$/i;
+
 /**
- * Search clause for items that have one of those formats. mediatype:movies alone also matches items that
- * only hold an ISO, a DVD rip in MPEG-2, a torrent or a few pictures, which can't play in the app.
+ * Search clauses for items with a video the app can play. mediatype:movies alone also matches items that
+ * only hold an ISO, a torrent or a few pictures. NATIVE_*: plays directly (Shorts need instant starts);
+ * PLAYABLE_*: also formats converted on the fly.
  */
-export const PLAYABLE_QUERY = 'format:("h.264" OR "h.264 IA" OR "h.264 HD" OR "h.264 720P" OR MPEG4 OR "512Kb MPEG4" OR WebM)';
+const NATIVE_FORMATS = ['"h.264"', '"h.264 IA"', '"h.264 HD"', '"h.264 720P"', 'MPEG4', '"512Kb MPEG4"', 'WebM'];
+export const NATIVE_QUERY = `format:(${NATIVE_FORMATS.join(' OR ')})`;
+export const PLAYABLE_QUERY = `format:(${[
+  ...NATIVE_FORMATS,
+  'MPEG1', 'MPEG2', '"Cinepack"', '"Windows Media"', 'QuickTime', 'Matroska', '"Ogg Video"', '"Flash Video"', 'AVI',
+  'DivX', '"h.264/MPEG2-TS"', '"Motion JPEG"',
+].join(' OR ')})`;
 
 /** Parse "1:23:45", "51:57" or "3117.52" into seconds. */
 export function parseLength(len?: string): number | undefined {
@@ -247,6 +261,29 @@ export function extractVideos(id: string, files: IAFile[]): Video[] {
       width: best.width ? Number(best.width) : undefined,
       sizeBytes: best.size ? Number(best.size) : undefined,
       subtitles: subs,
+    });
+  }
+  // Videos with no playable rendition at all (no MP4/WebM derivative): play the original, converted.
+  const covered = new Set(groups.keys());
+  for (const f of files) {
+    if (f.source === 'metadata' || /\.(ia|thumbs)\//.test(f.name) || PLAYABLE.test(f.format ?? '')) continue;
+    if (!CONVERTIBLE_FORMAT.test(f.format ?? '') && !VIDEO_EXT.test(f.name)) continue;
+    const key = f.source === 'derivative' && f.original ? f.original : f.name;
+    if (covered.has(key)) continue;
+    // prefer the original over other conversions of it (e.g. an Ogg derivative)
+    const original = files.find((o) => o.name === key && o !== f && (CONVERTIBLE_FORMAT.test(o.format ?? '') || VIDEO_EXT.test(o.name)));
+    const pick = original ?? f;
+    covered.add(key);
+    videos.push({
+      file: pick.name,
+      url: fileUrl(id, pick.name),
+      title: pick.title || prettyName(key),
+      durationSec: parseLength(pick.length ?? f.length),
+      height: pick.height ? Number(pick.height) : undefined,
+      width: pick.width ? Number(pick.width) : undefined,
+      sizeBytes: pick.size ? Number(pick.size) : undefined,
+      subtitles: [],
+      transcode: true,
     });
   }
   // Natural sort so "Episode 2" comes before "Episode 10".

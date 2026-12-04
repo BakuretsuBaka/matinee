@@ -75,6 +75,11 @@ declare global {
         openReleases: () => Promise<void>;
         onStatus: (cb: (s: UpdateStatus) => void) => () => void;
       };
+      /** On-the-fly conversion with the bundled ffmpeg (electron/transcode.cjs). */
+      media?: {
+        available: () => Promise<boolean>;
+        probe: (src: string) => Promise<number | undefined>;
+      };
       downloads: {
         list: () => Promise<DownloadState>;
         add: (payload: DownloadRequest) => Promise<DownloadRecord>;

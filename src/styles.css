@@ -409,3 +409,17 @@ span.yt-pill button.on { color: var(--accent); }
 .yt-short-thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform .2s; }
 .yt-short-card:hover img { transform: scale(1.03); }
 .videos-head { font-size: 24px; margin: 0 0 16px; }
+
+/* Converted (ffmpeg) playback: the player's own timeline only knows the stream since the last jump */
+video.converted::-webkit-media-controls-timeline,
+video.converted::-webkit-media-controls-current-time-display,
+video.converted::-webkit-media-controls-time-remaining-display { display: none; }
+.converted-bar { position: absolute; left: 16px; right: 16px; bottom: 64px; z-index: 3; display: flex; align-items: center; gap: 12px;
+  padding: 8px 14px; border-radius: 10px; background: rgba(0,0,0,.6); backdrop-filter: blur(6px); font-size: 13px; font-variant-numeric: tabular-nums; transition: opacity .3s; }
+.converted-bar input[type=range] { flex: 1; accent-color: var(--accent); }
+.converted-flex { flex: 1; }
+.converted-note { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; cursor: help; }
+.player.idle .converted-bar { opacity: 0; pointer-events: none; }
+.yt-player { position: relative; }
+.yt-player .converted-bar { bottom: 52px; opacity: 0; }
+.yt-player:hover .converted-bar { opacity: 1; }

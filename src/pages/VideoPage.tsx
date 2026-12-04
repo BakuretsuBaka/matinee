@@ -10,6 +10,8 @@ import { formatDuration, formatViews, timeAgo, useAsync } from '../hooks';
 import { interests, isUnwanted, signals, useInterests, useWatchTime, type Reaction } from '../store/interests';
 import { library, useLibrary } from '../store/library';
 import { markShown, quote, VideoCard, VIDEOS_BASE } from './VideosPage';
+import { useConverted } from '../api/transcode';
+import ConvertedBar from '../components/ConvertedBar';
 
 export default function VideoPage() {
   const { id = '' } = useParams();
@@ -34,7 +36,12 @@ export default function VideoPage() {
     if (sig) interests.impression(sig);
     markShown(id, 2); // opened: don't suggest it again in For you
   }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
-  useWatchTime(ref, sig, video?.url);
+  // formats Chromium can't play are converted as they play, starting where you left off
+  const saved = library.get().progress[id];
+  const resumeAt = saved && video && saved.file === video.file && saved.position < saved.duration - 10 ? saved.position : 0;
+  const converted = useConverted(video, undefined, resumeAt);
+  const src = converted.active ? converted.src : video?.url;
+  useWatchTime(ref, sig, src);
 
   useEffect(() => {
     setMoreText(false);
@@ -47,13 +54,15 @@ export default function VideoPage() {
     if (!el || !item || !video) return;
     const saved = library.get().progress[id];
     const onMeta = () => {
-      if (saved?.file === video.file && saved.position < el.duration - 10) el.currentTime = saved.position;
+      if (!converted.active && saved?.file === video.file && saved.position < el.duration - 10) el.currentTime = saved.position;
     };
     let lastSave = 0;
     const save = () => {
-      if (!el.duration || Date.now() - lastSave < 5000) return;
+      const duration = converted.active ? converted.duration : el.duration;
+      if (!duration || !Number.isFinite(duration) || Date.now() - lastSave < 5000) return;
       lastSave = Date.now();
-      library.saveProgress({ identifier: id, title: item.title, file: video.file, position: el.currentTime, duration: el.duration });
+      const position = (converted.active ? converted.offset : 0) + el.currentTime;
+      library.saveProgress({ identifier: id, title: item.title, file: video.file, position, duration });
     };
     el.addEventListener('loadedmetadata', onMeta, { once: true });
     el.addEventListener('timeupdate', save);
@@ -63,7 +72,8 @@ export default function VideoPage() {
       el.removeEventListener('timeupdate', save);
       el.removeEventListener('pause', save);
     };
-  }, [id, item, video]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, item, video, src, converted.duration]);
 
   const react = (r: Reaction) => sig && interests.react(id, sig, reaction === r ? undefined : r);
   const copyLink = () =>
@@ -84,7 +94,10 @@ export default function VideoPage() {
       <div className="yt-main">
         <div className="yt-player">
           {video ? (
-            <video ref={ref} key={video.url} src={video.url} poster={thumbUrl(id)} controls autoPlay playsInline />
+            <>
+              <video ref={ref} key={src} src={src} className={converted.active ? 'converted' : undefined} poster={thumbUrl(id)} controls autoPlay playsInline />
+              {converted.active && <ConvertedBar videoRef={ref} converted={converted} />}
+            </>
           ) : (
             <div className="yt-noplay">
               <p>No browser-playable video in this item.</p>

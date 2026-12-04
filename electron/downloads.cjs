@@ -13,6 +13,7 @@ const fs = require('node:fs');
 const Module = require('node:module');
 const path = require('node:path');
 const { Readable } = require('node:stream');
+const { transcodeResponse } = require('./transcode.cjs');
 
 const IA = 'https://archive.org';
 const MAX_ACTIVE = 2;
@@ -611,6 +612,16 @@ function registerProtocol() {
       const u = new URL(request.url);
       const name = decodeURIComponent(u.pathname.slice(1));
       let file;
+      if (u.hostname === 'transcode') {
+        // ?src=<archive.org URL> or ?key=<finished download>, &t=<start seconds>
+        const key = u.searchParams.get('key');
+        const rec = key ? index[key] : undefined;
+        const src = key ? (rec?.status === 'done' ? absPath(rec) : undefined) : u.searchParams.get('src');
+        if (!src) return new Response('Not found', { status: 404 });
+        return transcodeResponse(src, Math.max(0, Number(u.searchParams.get('t')) || 0)).catch(
+          (e) => new Response(String(e.message), { status: 502 }),
+        );
+      }
       if (u.hostname === 'torrent') {
         const [identifier, ...rest] = name.split('/');
         return serveTorrentStream(identifier, rest.join('/'), request).catch((e) => new Response(String(e.message), { status: 502 }));

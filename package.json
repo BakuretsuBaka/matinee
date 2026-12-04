@@ -58,6 +58,12 @@
         "releaseType": "draft"
       }
     ],
+    "extraResources": [
+      {
+        "from": "vendor/ffmpeg/${platform}-${arch}",
+        "to": "ffmpeg"
+      }
+    ],
     "npmRebuild": false,
     "beforePack": "./build/before-pack.cjs"
   },

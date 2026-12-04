@@ -17,6 +17,10 @@ contextBridge.exposeInMainWorld('native', {
       return () => ipcRenderer.removeListener('update:status', listener);
     },
   },
+  media: {
+    available: () => ipcRenderer.invoke('media:available'),
+    probe: (src) => ipcRenderer.invoke('media:probe', src),
+  },
   downloads: {
     list: () => ipcRenderer.invoke('downloads:list'),
     add: (payload) => ipcRenderer.invoke('downloads:add', payload),

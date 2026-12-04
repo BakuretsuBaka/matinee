@@ -63,6 +63,26 @@ jobs:
 
       - run: npm ci
 
+      # ffmpeg plays the formats Chromium can't (MPEG-2, AVI, WMV, MKV, …) by converting them on the fly.
+      # Static builds from the ffmpeg-static project, one per CPU the runner packages (Windows on ARM
+      # runs the x64 build through Windows' own emulation). electron-builder copies the matching one in.
+      - name: Fetch ffmpeg
+        shell: bash
+        run: |
+          base=https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1
+          get() { # <asset name> <dir> <exe name>
+            mkdir -p "vendor/ffmpeg/$2"
+            curl -fsSL --retry 3 "$base/ffmpeg-$1.gz" | gunzip > "vendor/ffmpeg/$2/$3"
+            curl -fsSL --retry 3 "$base/$1.LICENSE" > "vendor/ffmpeg/$2/LICENSE.txt"
+            chmod +x "vendor/ffmpeg/$2/$3"
+          }
+          case "$RUNNER_OS" in
+            macOS) get darwin-x64 darwin-x64 ffmpeg; get darwin-arm64 darwin-arm64 ffmpeg ;;
+            Windows) get win32-x64 win32-x64 ffmpeg.exe; cp -r vendor/ffmpeg/win32-x64 vendor/ffmpeg/win32-arm64 ;;
+            Linux) get linux-x64 linux-x64 ffmpeg ;;
+          esac
+          ls -lR vendor/ffmpeg
+
       - name: Set version
         run: npm version ${{ needs.prepare.outputs.version }} --no-git-tag-version --allow-same-version
 
@@ -84,6 +104,12 @@ jobs:
           }
           check release/mac x86_64
           check release/mac-arm64 arm64
+          for pair in "mac x86_64" "mac-arm64 arm64"; do
+            set -- $pair
+            got=$(lipo -archs "release/$1/Matinee.app/Contents/Resources/ffmpeg/ffmpeg")
+            echo "$1 ffmpeg: $got (want $2)"
+            [ "$got" = "$2" ] || { echo "::error::$1 has a $got ffmpeg"; exit 1; }
+          done
 
       - uses: actions/upload-artifact@v4
         with:

@@ -5,6 +5,7 @@ const path = require('node:path');
 const { initUpdater } = require('./updater.cjs');
 const { initDownloads, shutdownDownloads } = require('./downloads.cjs'); // also registers matinee-media://
 const { initAccount } = require('./account.cjs');
+const { initTranscode } = require('./transcode.cjs');
 
 const ALLOWED_HOSTS = /(^|\.)archive\.org$/;
 
@@ -144,6 +145,7 @@ app.whenReady().then(() => {
   initUpdater();
   initDownloads();
   initAccount();
+  initTranscode();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
