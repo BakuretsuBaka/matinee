@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { itemPageUrl, thumbUrl } from '../api/archive';
-import { ensureShort, isLandscape, loadMoreShorts, markWatched, pruneUnwanted, shortSignals, useShorts, type Short } from '../api/shorts';
+import { ensureShort, isLandscape, loadMoreShorts, markWatched, pruneUnwanted, setShortsPlayhead, shortSignals, useShorts, type Short } from '../api/shorts';
 import { displayTitle } from '../api/titles';
 import { interests, useInterests, useWatchTime, type Reaction } from '../store/interests';
 import CommentsPanel from '../components/CommentsPanel';
@@ -80,6 +80,8 @@ export default function ShortsPage() {
   useEffect(() => {
     loadMoreShorts();
   }, []);
+
+  useEffect(() => setShortsPlayhead(active), [active]);
 
   // keep several clips ahead loaded (the first ones arrive one by one)
   useEffect(() => {
@@ -255,23 +257,15 @@ function ShortSlide({
     }
     v.currentTime = 0;
     v.play().then(() => setPaused(false), () => setPaused(true));
-    const seen = setTimeout(() => markWatched(short.key), 600); // shown at all = don't show again
-    // implicit feedback: swiped away within 2 s (and not liked) = a small minus; watched until it loops
-    // back to the start = a small plus (once per time on screen)
+    // shown at all = don't show again, and one impression for its signals
+    const seen = setTimeout(() => {
+      markWatched(short.key);
+      interests.impression(sig);
+    }, 600);
+    // swiped away within 2 s (and not liked) = a small minus (watching to the end is counted by useWatchTime)
     const shownAt = Date.now();
-    let finished = false;
-    let last = 0;
-    const onTime = () => {
-      if (!finished && v.duration > 3 && last > v.duration - 1.5 && v.currentTime < 1) {
-        finished = true;
-        interests.finished(sig);
-      }
-      last = v.currentTime;
-    };
-    v.addEventListener('timeupdate', onTime);
     return () => {
       clearTimeout(seen);
-      v.removeEventListener('timeupdate', onTime);
       if (Date.now() - shownAt < 2000 && !interests.get().reactions[short.key]) interests.skipped(sig);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

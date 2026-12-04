@@ -16,7 +16,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { getItem, search, type SortKey, type Video } from './archive';
-import { isUnwanted, sampleTags, signals, tagQuery } from '../store/interests';
+import { isUnwanted, likeBoost, normTag, sampleTags, signals, tagQuery } from '../store/interests';
 
 const MAX_ITEM_BYTES = 30_000_000;
 /** Any small video (search() adds mediatype:movies); your tags are added to it for personal searches. */
@@ -51,13 +51,14 @@ export interface Short {
   title: string; // the item's title for single clips, the clip's own title inside channel archives
   creator?: string;
   subjects: string[]; // archive.org tags, for on-device recommendations
+  collections?: string[]; // likewise (missing on clips cached by older versions)
   video: Video;
 }
 
 export const shortKey = (identifier: string, file: string) => `${identifier}/${file}`;
 
 /** The clip's tags and uploader, for recommendations. */
-export const shortSignals = (s: Short) => signals(s.subjects, s.creator);
+export const shortSignals = (s: Short) => signals(s.subjects, s.creator, s.collections);
 
 export function isShortVideo(v: Video) {
   return !!(v.durationSec && v.durationSec <= MAX_SECONDS);
@@ -75,6 +76,7 @@ async function shortsFromItem(identifier: string): Promise<Short[]> {
     title: clips.length > 1 || item.videos.length > 1 ? video.title : item.title,
     creator: item.creator,
     subjects: item.subjects,
+    collections: item.collections,
     video,
   }));
 }
@@ -303,6 +305,7 @@ export function loadMoreShorts(): Promise<void> {
       }
     };
     await Promise.all(Array.from({ length: WORKERS }, worker));
+    rerankUpcoming();
     const done = all.every((s) => s.done && !s.queue.length);
     const failed = !added && all.some((s) => s.failedAt);
     set({
@@ -312,6 +315,38 @@ export function loadMoreShorts(): Promise<void> {
     });
   })().finally(() => (loadingRun = undefined));
   return loadingRun;
+}
+
+// where the viewer is, so re-ranking leaves the clip on screen and the next one (already loading) alone
+let playhead = 0;
+export function setShortsPlayhead(index: number) {
+  playhead = index;
+}
+
+/**
+ * Re-order the clips that haven't come up yet: good matches for you tend to move forward (a weighted
+ * shuffle, so it never becomes a fixed order), and the same uploader or topic doesn't come twice in a row.
+ */
+function rerankUpcoming() {
+  const from = playhead + 2;
+  const tail = state.shorts.slice(from);
+  if (tail.length < 3) return;
+  const shuffled = tail
+    .map((s) => ({ s, k: Math.random() ** (1 / likeBoost(shortSignals(s))) }))
+    .sort((a, b) => b.k - a.k)
+    .map((x) => x.s);
+  const topic = (s: Short) => s.subjects.map(normTag).find(Boolean);
+  const similar = (a: Short, b: Short) =>
+    creatorKeys(a).some((k) => creatorKeys(b).includes(k)) || (!!topic(a) && topic(a) === topic(b));
+  const out: Short[] = [];
+  let prev = state.shorts[from - 1];
+  while (shuffled.length) {
+    const i = prev ? shuffled.findIndex((s) => !similar(s, prev!)) : 0;
+    prev = shuffled.splice(Math.max(i, 0), 1)[0];
+    out.push(prev);
+  }
+  set({ shorts: [...state.shorts.slice(0, from), ...out] });
+  saveCache();
 }
 
 /** After a dislike: drop upcoming clips (after `index`) that you now don't want, so they never come up. */

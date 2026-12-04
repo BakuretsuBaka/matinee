@@ -241,8 +241,10 @@ export default function SettingsPage() {
           <div>
             <div className="setting-label">Learn from what I watch</div>
             <div className="setting-hint">
-              Counts how long you watch videos with each archive.org tag and uploader, on this computer only, plus
-              likes, dislikes, skips and clips watched to the end. Each video is weighed on all its tags together:
+              Learns, on this computer only, from how long you watch videos (by tag, uploader and collection), what
+              you watch to the end, likes, dislikes and quick skips, weighed against how often you were shown each
+              tag, so a tag that's on everything you scroll past counts less than one you watch whenever it comes
+              up. What you watched in the last few hours counts extra. Each video is weighed on all its tags together:
               the more it matches what you watch, the more often it comes up in Videos, Shorts and “Recommended for
               you” on Home; the more it leans towards what you skip or dislike, the rarer it gets, but it never
               disappears for good (only videos you disliked yourself do). Older viewing slowly fades out.

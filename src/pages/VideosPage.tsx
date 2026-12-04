@@ -6,16 +6,46 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { loadMoreShorts, useShorts } from '../api/shorts';
-import { useLibrary } from '../store/library';
+import { library, useLibrary } from '../store/library';
 import { search, thumbUrl, type SearchItem, type SortKey } from '../api/archive';
 import { displayTitle } from '../api/titles';
 import { formatViews, timeAgo } from '../hooks';
-import { isUnwanted, likeBoost, sampleTags, signals, tagQuery, topTags, useInterests } from '../store/interests';
+import { interests, isUnwanted, likeBoost, sampleTags, signals, tagQuery, topTags, useInterests } from '../store/interests';
 
 /** Every video (search() already limits to mediatype:movies and leaves out restricted items). */
 export const VIDEOS_BASE = 'mediatype:movies';
 
 export const quote = (s: string) => `"${s.replace(/["\\]/g, ' ')}"`;
+
+const itemSignals = (i: SearchItem) => signals(i.subject, i.creator, i.collection);
+
+// How often each video has been in front of you in this feed (on this computer), so the feed keeps moving
+// like YouTube's: a video you scrolled past gets one more chance another day, then it's left out; one you
+// opened isn't suggested again.
+const SHOWN_KEY = 'matinee.feed.shown.v1';
+const SHOWN_MAX = 5000;
+const shown: Record<string, number> = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(SHOWN_KEY) ?? '{}');
+  } catch {
+    return {};
+  }
+})();
+let shownTimer: ReturnType<typeof setTimeout> | undefined;
+export function markShown(id: string, times = 1) {
+  const before = shown[id] ?? 0;
+  delete shown[id]; // re-insert, so the newest entries are the ones kept
+  shown[id] = before + times;
+  clearTimeout(shownTimer);
+  shownTimer = setTimeout(() => {
+    const keys = Object.keys(shown);
+    keys.slice(0, Math.max(0, keys.length - SHOWN_MAX)).forEach((k) => delete shown[k]);
+    try {
+      localStorage.setItem(SHOWN_KEY, JSON.stringify(shown));
+    } catch {}
+  }, 2000);
+}
+const wornOut = (id: string) => (shown[id] ?? 0) >= 2;
 
 const randomInt = (n: number) => Math.floor(Math.random() * n);
 /** A page number from 1 to max, mostly near the top (the most popular), sometimes deep. */
@@ -33,7 +63,7 @@ async function feedPage(personal: boolean): Promise<SearchItem[]> {
   ]);
   const items = [...popular.items, ...(mine?.items ?? [])];
   // weighted shuffle (Efraimidis–Spirakis): bigger weight, earlier on average, but never a fixed order
-  const weight = (i: SearchItem) => (1 + Math.log10(1 + (i.downloads ?? 0)) / 3) * likeBoost(signals(i.subject, i.creator));
+  const weight = (i: SearchItem) => (1 + Math.log10(1 + (i.downloads ?? 0)) / 3) * likeBoost(itemSignals(i));
   return items
     .map((i) => ({ i, k: Math.random() ** (1 / weight(i)) }))
     .sort((a, b) => b.k - a.k)
@@ -134,7 +164,13 @@ function VideoGrid({ load }: { load: (page: number) => Promise<SearchItem[]> }) 
         if (!got.length) setEnd(true);
         setItems((prev) => {
           const seen = new Set(prev.map((i) => i.identifier));
-          return [...prev, ...got.filter((i) => !seen.has(i.identifier) && !isUnwanted(i.identifier, signals(i.subject, i.creator)))];
+          const progress = library.get().progress;
+          return [
+            ...prev,
+            ...got.filter(
+              (i) => !seen.has(i.identifier) && !wornOut(i.identifier) && !progress[i.identifier] && !isUnwanted(i.identifier, itemSignals(i)),
+            ),
+          ];
         });
       })
       .catch((e) => alive && setError(String(e?.message ?? e)))
@@ -158,7 +194,7 @@ function VideoGrid({ load }: { load: (page: number) => Promise<SearchItem[]> }) 
         {items.map((it, i) => (
           <Fragment key={it.identifier}>
             {i === SHELF_AFTER && <ShortsShelf />}
-            <VideoCard item={it} />
+            <VideoCard item={it} track />
           </Fragment>
         ))}
         {loading && Array.from({ length: 8 }, (_, i) => <div key={`s${i}`} className="video-card skeleton-card"><div className="video-thumb skeleton" /></div>)}
@@ -170,9 +206,34 @@ function VideoGrid({ load }: { load: (page: number) => Promise<SearchItem[]> }) 
   );
 }
 
-export function VideoCard({ item, compact = false }: { item: SearchItem; compact?: boolean }) {
+export function VideoCard({ item, compact = false, track = false }: { item: SearchItem; compact?: boolean; track?: boolean }) {
+  const ref = useRef<HTMLAnchorElement>(null);
+  // a card that stayed (mostly) on screen for a second counts as a light impression: scrolling past
+  // things without opening them slowly teaches the feed what you don't go for
+  useEffect(() => {
+    const el = ref.current;
+    if (!track || !el) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        clearTimeout(timer);
+        if (e.isIntersecting)
+          timer = setTimeout(() => {
+            io.disconnect();
+            markShown(item.identifier);
+            interests.impression(itemSignals(item), 0.35);
+          }, 1000);
+      },
+      { threshold: 0.6 },
+    );
+    io.observe(el);
+    return () => {
+      clearTimeout(timer);
+      io.disconnect();
+    };
+  }, [track, item]);
   return (
-    <Link to={`/v/${encodeURIComponent(item.identifier)}`} className={`video-card ${compact ? 'compact' : ''}`} title={item.title}>
+    <Link ref={ref} to={`/v/${encodeURIComponent(item.identifier)}`} className={`video-card ${compact ? 'compact' : ''}`} title={item.title}>
       <div className="video-thumb">
         <img src={thumbUrl(item.identifier)} alt="" loading="lazy" />
       </div>

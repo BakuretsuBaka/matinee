@@ -9,7 +9,7 @@ import { useReviews } from '../api/reviews';
 import { formatDuration, formatViews, timeAgo, useAsync } from '../hooks';
 import { interests, isUnwanted, signals, useInterests, useWatchTime, type Reaction } from '../store/interests';
 import { library, useLibrary } from '../store/library';
-import { quote, VideoCard, VIDEOS_BASE } from './VideosPage';
+import { markShown, quote, VideoCard, VIDEOS_BASE } from './VideosPage';
 
 export default function VideoPage() {
   const { id = '' } = useParams();
@@ -28,7 +28,12 @@ export default function VideoPage() {
   const [copied, setCopied] = useState(false);
 
   const video = item?.videos.find((v) => v.file === params.get('f')) ?? item?.videos[0];
-  const sig = useMemo(() => (item ? signals(item.subjects, item.creator) : undefined), [item]);
+  const sig = useMemo(() => (item ? signals(item.subjects, item.creator, item.collections) : undefined), [item]);
+  // opening a video is an impression too; how long you then watch it is the engagement
+  useEffect(() => {
+    if (sig) interests.impression(sig);
+    markShown(id, 2); // opened: don't suggest it again in For you
+  }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
   useWatchTime(ref, sig, video?.url);
 
   useEffect(() => {
@@ -170,7 +175,7 @@ function UpNext({ id, creator, subjects }: { id: string; creator?: string; subje
     ]).then(([a, b, c]) => [a?.items ?? [], [...(b?.items ?? []), ...(c?.items ?? [])]]);
     const seen = new Set<string>();
     return [...same, ...related].filter((i) => {
-      if (seen.has(i.identifier) || isUnwanted(i.identifier, signals(i.subject, i.creator))) return false;
+      if (seen.has(i.identifier) || isUnwanted(i.identifier, signals(i.subject, i.creator, i.collection))) return false;
       seen.add(i.identifier);
       return true;
     });

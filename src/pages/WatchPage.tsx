@@ -203,7 +203,7 @@ export default function WatchPage() {
   }, []);
 
   // On-device recommendations (opt-in): credit playing time to this item's tags.
-  useWatchTime(videoRef, item && signals(item.subjects, item.creator), src);
+  useWatchTime(videoRef, item && signals(item.subjects, item.creator, item.collections), src);
 
   // Keyboard shortcuts (when the <video> itself doesn't have focus).
   useEffect(() => {

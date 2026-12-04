@@ -18,6 +18,7 @@ export interface SearchItem {
   runtime?: string;
   creator?: string;
   addeddate?: string; // ISO time it was uploaded to archive.org
+  collection?: string[];
 }
 
 export interface SearchPage {
@@ -41,7 +42,7 @@ export const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'titleSorter asc', label: 'A–Z' },
 ];
 
-const SEARCH_FIELDS = ['identifier', 'title', 'year', 'description', 'subject', 'downloads', 'runtime', 'creator', 'addeddate'];
+const SEARCH_FIELDS = ['identifier', 'title', 'year', 'description', 'subject', 'downloads', 'runtime', 'creator', 'addeddate', 'collection'];
 
 /** Simple LRU-ish in-memory cache so browsing back and forth doesn't refetch. */
 const cache = new Map<string, Promise<unknown>>();
@@ -82,6 +83,7 @@ function normalizeDoc(d: Record<string, unknown>): SearchItem {
     runtime: first(d.runtime),
     creator: first(d.creator),
     addeddate: first(d.addeddate),
+    collection: asArray(d.collection),
   };
 }
 
