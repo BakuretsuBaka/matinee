@@ -20,9 +20,22 @@ function assertAllowed(url) {
 async function fetchArchive(url, as) {
   assertAllowed(url);
   if (process.env.MATINEE_SIMULATE_OFFLINE) throw new Error('net::ERR_INTERNET_DISCONNECTED (simulated)');
-  const res = await net.fetch(url, { headers: { Accept: as === 'json' ? 'application/json' : '*/*' } });
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-  return as === 'json' ? res.json() : res.text();
+  // archive.org's search is often slow or drops connections: give up after 30 s, and retry once on a
+  // dropped connection or a 5xx, instead of hanging forever
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await net.fetch(url, {
+        headers: { Accept: as === 'json' ? 'application/json' : '*/*' },
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (res.status >= 500 && attempt === 0) continue;
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+      return as === 'json' ? await res.json() : await res.text();
+    } catch (e) {
+      const timedOut = e?.name === 'TimeoutError' || e?.name === 'AbortError';
+      if (attempt > 0 || timedOut || /^HTTP 4/.test(e?.message)) throw e;
+    }
+  }
 }
 
 ipcMain.handle('ia:json', (_e, url) => fetchArchive(url, 'json'));
