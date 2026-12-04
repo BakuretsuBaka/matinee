@@ -47,6 +47,7 @@ export default function Home() {
             title={`Recommended for you · ${recTags.slice(0, 3).map((t) => t.label).join(', ')}`}
             query={`${MOVIE_COLLECTIONS} AND ${recQuery}`}
             sort="downloads desc"
+            link="/videos"
           />
         )}
         {CHANNELS.map((c) => (

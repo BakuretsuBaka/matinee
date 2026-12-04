@@ -1,4 +1,4 @@
-// The Videos tab, like YouTube's home page: no categories or rows, just one endless grid of videos from
+// "For you" (Browse menu, and "Recommended for you" on Home links here), like YouTube's home page: no categories or rows, just one endless grid of videos from
 // anywhere on archive.org that the app thinks you'd like. Each page of the feed mixes
 //  - popular videos (a random page of all-time or this-week popularity, leaning towards the top),
 //  - with recommendations on, videos matching a weighted-random handful of your tags (and twice as many),
@@ -50,6 +50,7 @@ export default function VideosPage() {
     <main className="page videos-page">
       <Guide tags={myTags} />
       <div className="videos-main">
+        <h1 className="videos-head">For you</h1>
         {!interestState.enabled && (
           <p className="setting-hint">
             These are popular videos picked at random. Turn on recommendations in <Link className="link" to="/settings">Settings</Link> and
@@ -68,7 +69,7 @@ function Guide({ tags }: { tags: { key: string; label: string }[] }) {
   const watching = useLibrary((s) => Object.keys(s.progress).length);
   return (
     <nav className="yt-guide">
-      <NavLink to="/videos" end><span>⌂</span>Home</NavLink>
+      <NavLink to="/videos" end><span>⌂</span>For you</NavLink>
       <NavLink to="/shorts"><span>▶</span>Shorts</NavLink>
       <hr />
       <div className="yt-guide-head">You</div>
