@@ -7,13 +7,13 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { loadMoreShorts, useShorts } from '../api/shorts';
 import { library, useLibrary } from '../store/library';
-import { search, thumbUrl, type SearchItem, type SortKey } from '../api/archive';
+import { PLAYABLE_QUERY, search, thumbUrl, type SearchItem, type SortKey } from '../api/archive';
 import { displayTitle } from '../api/titles';
 import { formatViews, timeAgo } from '../hooks';
 import { interests, isUnwanted, likeBoost, sampleTags, signals, tagQuery, topTags, useInterests } from '../store/interests';
 
-/** Every video (search() already limits to mediatype:movies and leaves out restricted items). */
-export const VIDEOS_BASE = 'mediatype:movies';
+/** Every video the app can actually play (search() also leaves out restricted items). */
+export const VIDEOS_BASE = `mediatype:movies AND ${PLAYABLE_QUERY}`;
 
 export const quote = (s: string) => `"${s.replace(/["\\]/g, ' ')}"`;
 

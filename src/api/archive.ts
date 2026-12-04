@@ -173,6 +173,11 @@ export interface ItemDetails {
 
 // Formats Chromium (Electron) can decode natively. Theora/MPEG-2/AVI/etc. are skipped.
 const PLAYABLE = /^(h\.264( IA| HD)?|MPEG4|512Kb MPEG4|h\.264 720P|WebM)$/i;
+/**
+ * Search clause for items that have one of those formats. mediatype:movies alone also matches items that
+ * only hold an ISO, a DVD rip in MPEG-2, a torrent or a few pictures, which can't play in the app.
+ */
+export const PLAYABLE_QUERY = 'format:("h.264" OR "h.264 IA" OR "h.264 HD" OR "h.264 720P" OR MPEG4 OR "512Kb MPEG4" OR WebM)';
 
 /** Parse "1:23:45", "51:57" or "3117.52" into seconds. */
 export function parseLength(len?: string): number | undefined {

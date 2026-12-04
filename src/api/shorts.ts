@@ -15,12 +15,12 @@
 //  - clips you've already seen are left out.
 
 import { useSyncExternalStore } from 'react';
-import { getItem, search, type SortKey, type Video } from './archive';
+import { getItem, PLAYABLE_QUERY, search, type SortKey, type Video } from './archive';
 import { isUnwanted, likeBoost, normTag, sampleTags, signals, tagQuery } from '../store/interests';
 
 const MAX_ITEM_BYTES = 30_000_000;
 /** Any small video (search() adds mediatype:movies); your tags are added to it for personal searches. */
-export const SHORTS_QUERY = `item_size:[* TO ${MAX_ITEM_BYTES}]`;
+export const SHORTS_QUERY = `item_size:[* TO ${MAX_ITEM_BYTES}] AND ${PLAYABLE_QUERY}`;
 const GENERAL_LANES = 3; // parallel random searches over everything, so one slow answer doesn't stall the feed
 const MAX_SECONDS = 10 * 60;
 const PAGE_ROWS = 20;
