@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { search, type SearchItem, type SortKey } from '../api/archive';
 import { useAsync, useInView } from '../hooks';
 import PosterCard from './PosterCard';
+import Icon from './Icon';
 
 /** Horizontally scrolling shelf with arrow buttons. */
 export function Shelf({ title, link, children }: { title: string; link?: string; children: ReactNode }) {
@@ -10,11 +11,11 @@ export function Shelf({ title, link, children }: { title: string; link?: string;
   const scroll = (dir: number) => scroller.current?.scrollBy({ left: dir * scroller.current.clientWidth * 0.85, behavior: 'smooth' });
   return (
     <section className="row">
-      <h2>{link ? <Link to={link}>{title} <span className="more">Explore all ›</span></Link> : title}</h2>
+      <h2>{link ? <Link to={link}>{title} <span className="more">Explore all <Icon name="chevronRight" size={14} /></span></Link> : title}</h2>
       <div className="row-wrap">
-        <button className="row-arrow left" onClick={() => scroll(-1)} aria-label="Scroll left">‹</button>
+        <button className="row-arrow left" onClick={() => scroll(-1)} aria-label="Scroll left"><Icon name="chevronLeft" size={34} /></button>
         <div className="row-scroller" ref={scroller}>{children}</div>
-        <button className="row-arrow right" onClick={() => scroll(1)} aria-label="Scroll right">›</button>
+        <button className="row-arrow right" onClick={() => scroll(1)} aria-label="Scroll right"><Icon name="chevronRight" size={34} /></button>
       </div>
     </section>
   );

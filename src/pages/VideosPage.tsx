@@ -11,6 +11,7 @@ import { PLAYABLE_QUERY, search, thumbUrl, type SearchItem, type SortKey } from 
 import { displayTitle } from '../api/titles';
 import { formatViews, timeAgo } from '../hooks';
 import { interests, isUnwanted, likeBoost, sampleTags, signals, tagQuery, topTags, useInterests } from '../store/interests';
+import Icon from '../components/Icon';
 
 /** Every video the app can actually play (search() also leaves out restricted items). */
 export const VIDEOS_BASE = `mediatype:movies AND ${PLAYABLE_QUERY}`;
@@ -99,21 +100,21 @@ function Guide({ tags }: { tags: { key: string; label: string }[] }) {
   const watching = useLibrary((s) => Object.keys(s.progress).length);
   return (
     <nav className="yt-guide">
-      <NavLink to="/videos" end><span>⌂</span>For you</NavLink>
-      <NavLink to="/tv"><span>▤</span>TV</NavLink>
-      <NavLink to="/shorts"><span>▶</span>Shorts</NavLink>
+      <NavLink to="/videos" end><Icon name="sparkle" size={20} />For you</NavLink>
+      <NavLink to="/tv"><Icon name="tv" size={20} />TV</NavLink>
+      <NavLink to="/shorts"><Icon name="shorts" size={20} />Shorts</NavLink>
       <hr />
       <div className="yt-guide-head">You</div>
-      <NavLink to="/my-list"><span>☆</span>Saved{saved ? <em>{saved}</em> : null}</NavLink>
-      <Link to="/tv"><span>↺</span>Continue watching{watching ? <em>{watching}</em> : null}</Link>
-      <NavLink to="/settings"><span>⚙</span>Settings</NavLink>
+      <NavLink to="/my-list"><Icon name="bookmark" size={20} />Saved{saved ? <em>{saved}</em> : null}</NavLink>
+      <Link to="/tv"><Icon name="history" size={20} />Continue watching{watching ? <em>{watching}</em> : null}</Link>
+      <NavLink to="/settings"><Icon name="settings" size={20} />Settings</NavLink>
       {tags.length > 0 && (
         <>
           <hr />
           <div className="yt-guide-head">Your topics</div>
           {tags.map((t) => (
             <Link key={t.key} to={`/search?q=${encodeURIComponent(t.label)}`}>
-              <span>#</span>{t.label}
+              <span className="yt-hash">#</span>{t.label}
             </Link>
           ))}
         </>
@@ -133,7 +134,7 @@ function ShortsShelf() {
   if (!shorts.length && !loading) return null;
   return (
     <section className="yt-shorts-shelf">
-      <h2><span>▶</span> Shorts</h2>
+      <h2><Icon name="shorts" size={24} /> Shorts</h2>
       <div className="yt-shorts-row">
         {shorts.slice(0, 6).map((s) => (
           <Link key={s.key} className="yt-short-card" to={`/shorts?id=${encodeURIComponent(s.identifier)}&f=${encodeURIComponent(s.video.file)}`} title={s.title}>
@@ -154,6 +155,7 @@ function VideoGrid({ load }: { load: (page: number) => Promise<SearchItem[]> }) 
   const [loading, setLoading] = useState(false);
   const [end, setEnd] = useState(false);
   const [error, setError] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
   const sentinel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -179,7 +181,7 @@ function VideoGrid({ load }: { load: (page: number) => Promise<SearchItem[]> }) 
     return () => {
       alive = false;
     };
-  }, [load, page]);
+  }, [load, page, attempt]);
 
   useEffect(() => {
     const el = sentinel.current;
@@ -200,8 +202,14 @@ function VideoGrid({ load }: { load: (page: number) => Promise<SearchItem[]> }) 
         ))}
         {loading && Array.from({ length: 8 }, (_, i) => <div key={`s${i}`} className="video-card skeleton-card"><div className="video-thumb skeleton" /></div>)}
       </div>
-      {error && <div className="empty">Something went wrong: {error}</div>}
-      {end && !items.length && !loading && <div className="empty">Nothing here yet.</div>}
+      {error && (
+        <div className="empty-state">
+          <h2>archive.org didn't answer</h2>
+          <p>{error}</p>
+          <button className="btn" onClick={() => { setError(undefined); setAttempt((a) => a + 1); }}>Try again</button>
+        </div>
+      )}
+      {end && !items.length && !loading && <div className="empty-state"><h2>Nothing here yet</h2></div>}
       <div ref={sentinel} />
     </>
   );

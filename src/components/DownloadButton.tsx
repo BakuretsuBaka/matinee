@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { ItemDetails, Video } from '../api/archive';
 import { downloadKey, progressOf, startDownload, useDownloadMap } from '../api/downloads';
+import Icon from './Icon';
 
 /** Download / progress / pause / resume control for one video. `compact` = icon-sized for episode rows. */
 export default function DownloadButton({ item, video, compact }: { item: ItemDetails; video: Video; compact?: boolean }) {
@@ -24,26 +25,32 @@ export default function DownloadButton({ item, video, compact }: { item: ItemDet
     }
   };
 
-  let label: string;
+  let label: ReactNode;
   let title: string;
   let onClick: (() => void) | undefined;
   const pct = rec ? Math.round(progressOf(rec) * 100) : 0;
   if (!rec) {
-    label = compact ? '⬇' : '⬇ Download';
+    label = compact ? <Icon name="download" size={16} /> : <><Icon name="download" /> Download</>;
     title = 'Download to watch offline';
     onClick = start;
   } else if (rec.status === 'done') {
     return compact ? (
-      <Link className="dl-btn compact done" to="/downloads" title="Downloaded">✓</Link>
+      <Link className="dl-btn compact done" to="/downloads" title="Downloaded"><Icon name="check" size={16} /></Link>
     ) : (
-      <Link className="btn dl-btn done" to="/downloads">✓ Downloaded</Link>
+      <Link className="btn dl-btn done" to="/downloads"><Icon name="check" /> Downloaded</Link>
     );
   } else if (rec.status === 'downloading' || rec.status === 'queued') {
-    label = rec.status === 'queued' ? (compact ? '…' : 'Queued') : compact ? `${pct}%` : `❚❚ ${pct}%${rec.method === 'torrent' ? ' · torrent' : ''}`;
+    label = rec.status === 'queued' ? (compact ? '…' : 'Queued') : compact ? `${pct}%` : <><Icon name="pause" /> {pct}%{rec.method === 'torrent' ? ' · torrent' : ''}</>;
     title = 'Pause download';
     onClick = () => d.pause(rec.key);
   } else {
-    label = compact ? (rec.status === 'error' ? '!' : '▶') : rec.status === 'error' ? '↻ Retry download' : `▶ Resume (${pct}%)`;
+    label = compact ? (
+      <Icon name={rec.status === 'error' ? 'retry' : 'play'} size={16} />
+    ) : rec.status === 'error' ? (
+      <><Icon name="retry" /> Retry download</>
+    ) : (
+      <><Icon name="play" /> Resume ({pct}%)</>
+    );
     title = rec.error ? `Download failed: ${rec.error}` : 'Resume download';
     onClick = () => d.resume(rec.key);
   }

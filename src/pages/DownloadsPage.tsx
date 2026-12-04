@@ -4,6 +4,7 @@ import { thumbUrl } from '../api/archive';
 import { formatBytes, localPosterUrl, progressOf, useDownloads } from '../api/downloads';
 import type { DownloadRecord } from '../global';
 import { formatDuration } from '../hooks';
+import Icon from '../components/Icon';
 
 function statusLine(r: DownloadRecord) {
   const pct = Math.round(progressOf(r) * 100);
@@ -33,7 +34,7 @@ function Row({ r }: { r: DownloadRecord }) {
     <li className={`dl-row ${r.status}`}>
       <Link to={r.status === 'done' ? watch : `/title/${encodeURIComponent(r.identifier)}`} className="dl-poster">
         <img src={poster} alt="" onError={() => setPosterFailed(true)} />
-        {r.status === 'done' && <span className="dl-play">▶</span>}
+        {r.status === 'done' && <span className="dl-play"><Icon name="play" size={22} /></span>}
       </Link>
       <div className="dl-info">
         <div className="dl-title">
@@ -47,7 +48,7 @@ function Row({ r }: { r: DownloadRecord }) {
         )}
       </div>
       <div className="dl-actions">
-        {r.status === 'done' && <Link className="btn primary small" to={watch}>▶ Play</Link>}
+        {r.status === 'done' && <Link className="btn primary small" to={watch}><Icon name="play" size={16} /> Play</Link>}
         {(r.status === 'downloading' || r.status === 'queued') && (
           <button className="btn ghost small" onClick={() => d.pause(r.key)}>Pause</button>
         )}

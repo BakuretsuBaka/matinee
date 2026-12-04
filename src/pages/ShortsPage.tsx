@@ -7,6 +7,7 @@ import { interests, useInterests, useWatchTime, type Reaction } from '../store/i
 import CommentsPanel from '../components/CommentsPanel';
 import { useReviews } from '../api/reviews';
 import { library, useLibrary } from '../store/library';
+import Icon from '../components/Icon';
 
 // kept across visits, like the feed itself
 let mutedPref = false;
@@ -208,8 +209,8 @@ export default function ShortsPage() {
         <CommentsPanel identifier={current.identifier} title={current.title} onClose={() => setCommentsOpen(false)} />
       )}
       <div className="shorts-nav">
-        <button className="btn icon" onClick={() => go(-1)} disabled={active === 0} aria-label="Previous (↑)">↑</button>
-        <button className="btn icon" onClick={() => go(1)} disabled={active >= shorts.length - 1} aria-label="Next (↓)">↓</button>
+        <button className="btn icon" onClick={() => go(-1)} disabled={active === 0} aria-label="Previous (↑)"><Icon name="chevronUp" size={22} /></button>
+        <button className="btn icon" onClick={() => go(1)} disabled={active >= shorts.length - 1} aria-label="Next (↓)"><Icon name="chevronDown" size={22} /></button>
       </div>
     </main>
   );
@@ -317,14 +318,14 @@ function ShortSlide({
             onTimeUpdate={(e) => setProgress(e.currentTarget.currentTime / (e.currentTarget.duration || 1))}
           />
           {active && buffering && !paused && <div className="spinner short-spinner" />}
-          {paused && active && <button className="short-play" onClick={toggle} aria-label="Play">▶</button>}
+          {paused && active && <button className="short-play" onClick={toggle} aria-label="Play"><Icon name="play" size={34} /></button>}
           <div className="short-info">
             <div className="short-title">{displayTitle(short.title)}</div>
             {short.creator && <div className="short-creator">{short.creator}</div>}
           </div>
           {landscape && (
             <button className="short-fullscreen" onClick={enterFullscreen} aria-label="Fullscreen" title="Fullscreen">
-              ⛶
+              <Icon name="maximize" />
             </button>
           )}
           <div className="short-progress" onClick={seek}><div style={{ width: `${progress * 100}%` }} /></div>
@@ -336,7 +337,7 @@ function ShortSlide({
             aria-label={reaction === 'like' ? 'Remove like' : 'Like: more like this'}
             title="More like this"
           >
-            <span>{reaction === 'like' ? '♥' : '♡'}</span>
+            <span><Icon name="heart" size={24} filled={reaction === 'like'} /></span>
             <small>Like</small>
           </button>
           <button
@@ -345,7 +346,7 @@ function ShortSlide({
             aria-label={reaction === 'dislike' ? 'Remove dislike' : 'Dislike: less like this'}
             title="Less like this"
           >
-            <span>👎</span>
+            <span><Icon name="thumbUp" className="flip" size={22} filled={reaction === 'dislike'} /></span>
             <small>Dislike</small>
           </button>
           <button
@@ -353,23 +354,23 @@ function ShortSlide({
             onClick={() => library.toggleMyList({ identifier: short.identifier, title: short.title })}
             aria-label={inList ? 'Remove from My List' : 'Save to My List'}
           >
-            <span>{inList ? '★' : '☆'}</span>
+            <span><Icon name="bookmark" size={22} filled={inList} /></span>
             <small>{inList ? 'Saved' : 'Save'}</small>
           </button>
           <button className="short-action" onClick={onToggleMute} aria-label={muted ? 'Unmute (M)' : 'Mute (M)'}>
-            <span>{muted ? '🔇' : '🔊'}</span>
+            <span><Icon name={muted ? 'volumeOff' : 'volume'} size={22} /></span>
             <small>{muted ? 'Muted' : 'Sound'}</small>
           </button>
           <button className="short-action" onClick={onComments} aria-label="Comments">
-            <span>💬</span>
+            <span><Icon name="comment" size={22} /></span>
             <small>{comments ? comments.length : '…'}</small>
           </button>
           <button className={`short-action ${copied ? 'on save' : ''}`} onClick={copyLink} aria-label="Copy link" title="Copy the archive.org link">
-            <span>{copied ? '✓' : '🔗'}</span>
+            <span><Icon name={copied ? 'check' : 'link'} size={22} /></span>
             <small>{copied ? 'Copied' : 'Link'}</small>
           </button>
           <Link className="short-action" to={`/title/${encodeURIComponent(short.identifier)}`} aria-label="Details">
-            <span>ⓘ</span>
+            <span><Icon name="info" size={22} /></span>
             <small>Details</small>
           </Link>
         </div>

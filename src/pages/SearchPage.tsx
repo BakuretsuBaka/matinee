@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SORT_OPTIONS, textQuery, type SortKey } from '../api/archive';
 import InfiniteGrid from '../components/InfiniteGrid';
+import Icon from '../components/Icon';
 
 export default function SearchPage() {
   const [params] = useSearchParams();
@@ -16,7 +17,15 @@ export default function SearchPage() {
           {SORT_OPTIONS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
         </select>
       </div>
-      {query ? <InfiniteGrid query={query} sort={sort} /> : <div className="empty">Type in the search box to find films.</div>}
+      {query ? (
+        <InfiniteGrid query={query} sort={sort} />
+      ) : (
+        <div className="empty-state">
+          <Icon name="search" size={40} />
+          <h2>Search archive.org</h2>
+          <p>Films, cartoons, TV, newsreels, home videos: type in the search box above (or press <kbd>/</kbd>).</p>
+        </div>
+      )}
     </main>
   );
 }

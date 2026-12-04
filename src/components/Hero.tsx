@@ -5,6 +5,7 @@ import { useAsync } from '../hooks';
 import { useArtwork } from '../api/artwork';
 import { displayTitle } from '../api/titles';
 import { library, useLibrary } from '../store/library';
+import Icon from './Icon';
 
 /** Big featured banner: a random pick from this week's trending feature films. */
 export default function Hero() {
@@ -32,10 +33,10 @@ export default function Hero() {
         <div className="meta">{[pick.year, ...(pick.subject?.slice(0, 3) ?? [])].filter(Boolean).join(' · ')}</div>
         <p>{blurb.length > 320 ? blurb.slice(0, 320).trimEnd() + '…' : blurb}</p>
         <div className="actions">
-          <Link className="btn primary" to={`/watch/${encodeURIComponent(pick.identifier)}`}>▶ Play</Link>
-          <Link className="btn" to={`/title/${encodeURIComponent(pick.identifier)}`}>ⓘ More info</Link>
-          <button className="btn icon" onClick={() => library.toggleMyList({ identifier: pick.identifier, title: pick.title, year: pick.year })}>
-            {inList ? '✓' : '+'}
+          <Link className="btn primary" to={`/watch/${encodeURIComponent(pick.identifier)}`}><Icon name="play" size={20} /> Play</Link>
+          <Link className="btn" to={`/title/${encodeURIComponent(pick.identifier)}`}><Icon name="info" size={20} /> More info</Link>
+          <button className="btn icon" aria-label={inList ? 'Remove from My List' : 'Add to My List'} title={inList ? 'In My List' : 'Add to My List'} onClick={() => library.toggleMyList({ identifier: pick.identifier, title: pick.title, year: pick.year })}>
+            <Icon name={inList ? 'check' : 'plus'} size={20} />
           </button>
         </div>
       </div>

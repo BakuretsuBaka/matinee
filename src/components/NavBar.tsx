@@ -2,11 +2,27 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { CHANNELS } from '../api/catalog';
 import { useDownloads } from '../api/downloads';
+import Icon from './Icon';
 
 export default function NavBar() {
   const [params] = useSearchParams();
   const [q, setQ] = useState(params.get('q') ?? '');
   const [scrolled, setScrolled] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // "/" or Ctrl/Cmd+F jumps to the search box from anywhere (except while typing somewhere else)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
+      if ((e.key === '/' && !typing) || (e.key === 'f' && (e.metaKey || e.ctrlKey))) {
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const downloads = useDownloads();
@@ -84,15 +100,32 @@ export default function NavBar() {
           </NavLink>
         )}
       </nav>
-      <input
-        className="search"
-        type="search"
-        placeholder="Search titles, people, genres"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && q.trim() && navigate(`/search?q=${encodeURIComponent(q.trim())}`)}
-      />
-      <NavLink to="/settings" className="settings-link" title="Settings" aria-label="Settings">⚙</NavLink>
+      <label className="search">
+        <Icon name="search" size={16} />
+        <input
+          ref={searchRef}
+          type="text"
+          placeholder="Search archive.org videos"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && q.trim()) navigate(`/search?q=${encodeURIComponent(q.trim())}`);
+            if (e.key === 'Escape') {
+              setQ('');
+              e.currentTarget.blur();
+            }
+          }}
+          aria-label="Search"
+        />
+        {q ? (
+          <button type="button" className="search-clear" onClick={() => { setQ(''); searchRef.current?.focus(); }} aria-label="Clear search">
+            <Icon name="close" size={14} />
+          </button>
+        ) : (
+          <kbd title="Press / to search">/</kbd>
+        )}
+      </label>
+      <NavLink to="/settings" className="settings-link" title="Settings" aria-label="Settings"><Icon name="settings" size={22} /></NavLink>
     </header>
   );
 }

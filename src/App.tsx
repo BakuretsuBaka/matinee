@@ -1,7 +1,10 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { startPath, useStartPage } from './store/startPage';
 import NavBar from './components/NavBar';
 import UpdateBanner from './components/UpdateBanner';
+import ErrorBoundary from './components/ErrorBoundary';
+import OfflineBanner from './components/OfflineBanner';
 import Home from './pages/Home';
 import ChannelPage from './pages/ChannelPage';
 import SearchPage from './pages/SearchPage';
@@ -14,29 +17,59 @@ import ShortsPage from './pages/ShortsPage';
 import VideosPage from './pages/VideosPage';
 import VideoPage from './pages/VideoPage';
 
+/** Window title for the pages that don't set a more specific one themselves. */
+const SECTION_TITLES: [RegExp, string][] = [
+  [/^\/videos/, 'For you'],
+  [/^\/tv/, 'TV'],
+  [/^\/shorts/, 'Shorts'],
+  [/^\/my-list/, 'My List'],
+  [/^\/downloads/, 'Downloads'],
+  [/^\/settings/, 'Settings'],
+  [/^\/search/, 'Search'],
+];
+
 export default function App() {
   const { pathname } = useLocation();
+  const navType = useNavigationType();
   const isPlayer = pathname.startsWith('/watch/');
   const start = useStartPage();
+
+  // a new page starts at the top; going back keeps where you were
+  useEffect(() => {
+    if (navType === 'PUSH') window.scrollTo(0, 0);
+  }, [pathname, navType]);
+
+  useEffect(() => {
+    const section = SECTION_TITLES.find(([re]) => re.test(pathname))?.[1];
+    if (section) document.title = `${section} · Matinee`;
+    else if (!/^\/(title|v|watch)\//.test(pathname)) document.title = 'Matinee';
+  }, [pathname]);
+
   return (
     <div className={`app ${window.native?.platform === 'darwin' ? 'mac' : ''}`}>
       {!isPlayer && <NavBar />}
-      <Routes>
-        {/* "/" opens whichever mode is the start page (Settings) */}
-        <Route path="/" element={<Navigate to={startPath(start)} replace />} />
-        <Route path="/tv" element={<Home />} />
-        <Route path="/browse/:slug" element={<ChannelPage />} />
-        <Route path="/search" element={<SearchPage />} />
-        <Route path="/my-list" element={<MyListPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/downloads" element={<DownloadsPage />} />
-        <Route path="/title/:id" element={<TitlePage />} />
-        <Route path="/watch/:id" element={<WatchPage />} />
-        <Route path="/shorts" element={<ShortsPage />} />
-        <Route path="/videos" element={<VideosPage />} />
-        <Route path="/v/:id" element={<VideoPage />} />
-      </Routes>
+      <ErrorBoundary resetKey={pathname}>
+        <div className="route" key={isPlayer ? 'player' : pathname}>
+          <Routes>
+            {/* "/" opens whichever mode is the start page (Settings) */}
+            <Route path="/" element={<Navigate to={startPath(start)} replace />} />
+            <Route path="/tv" element={<Home />} />
+            <Route path="/browse/:slug" element={<ChannelPage />} />
+            <Route path="/search" element={<SearchPage />} />
+            <Route path="/my-list" element={<MyListPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/downloads" element={<DownloadsPage />} />
+            <Route path="/title/:id" element={<TitlePage />} />
+            <Route path="/watch/:id" element={<WatchPage />} />
+            <Route path="/shorts" element={<ShortsPage />} />
+            <Route path="/videos" element={<VideosPage />} />
+            <Route path="/v/:id" element={<VideoPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </div>
+      </ErrorBoundary>
       {!isPlayer && <UpdateBanner />}
+      <OfflineBanner />
     </div>
   );
 }

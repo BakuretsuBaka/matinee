@@ -8,6 +8,7 @@ import { displayTitle } from '../api/titles';
 import { signals, useWatchTime } from '../store/interests';
 import { useConverted } from '../api/transcode';
 import ConvertedBar from '../components/ConvertedBar';
+import Icon from '../components/Icon';
 
 /** Item details from archive.org, or, when offline, rebuilt from this item's finished downloads. */
 async function loadItem(id: string): Promise<ItemDetails> {
@@ -218,6 +219,10 @@ export default function WatchPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (item) document.title = `${displayTitle(item.title)} · Matinee`;
+  }, [item]);
+
   // On-device recommendations (opt-in): credit playing time to this item's tags.
   useWatchTime(videoRef, item && signals(item.subjects, item.creator, item.collections), src);
 
@@ -251,7 +256,7 @@ export default function WatchPage() {
         </video>
       )}
       <div className="player-top">
-        <button className="btn ghost" onClick={() => navigate(-1)}>‹ Back</button>
+        <button className="btn ghost" onClick={() => navigate(-1)}><Icon name="chevronLeft" /> Back</button>
         <div className="player-title">
           {item && displayTitle(item.title)}
           {item && item.videos.length > 1 && video && <span className="player-sub"> — {video.title}</span>}
@@ -259,7 +264,7 @@ export default function WatchPage() {
         {viaTorrent && <span className="via-torrent" title="Streaming over BitTorrent">via BitTorrent</span>}
         {next && (
           <button className="btn" onClick={() => navigate(`/watch/${encodeURIComponent(id)}?f=${encodeURIComponent(next.file)}`, { replace: true })}>
-            Next ›
+            Next <Icon name="chevronRight" />
           </button>
         )}
       </div>

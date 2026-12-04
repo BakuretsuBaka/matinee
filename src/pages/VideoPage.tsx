@@ -12,6 +12,7 @@ import { library, useLibrary } from '../store/library';
 import { markShown, quote, VideoCard, VIDEOS_BASE } from './VideosPage';
 import { useConverted } from '../api/transcode';
 import ConvertedBar from '../components/ConvertedBar';
+import Icon from '../components/Icon';
 
 export default function VideoPage() {
   const { id = '' } = useParams();
@@ -42,6 +43,10 @@ export default function VideoPage() {
   const converted = useConverted(video, undefined, resumeAt);
   const src = converted.active ? converted.src : video?.url;
   useWatchTime(ref, sig, src);
+
+  useEffect(() => {
+    if (item) document.title = `${displayTitle(item.title)} · Matinee`;
+  }, [item]);
 
   useEffect(() => {
     setMoreText(false);
@@ -101,7 +106,7 @@ export default function VideoPage() {
           ) : (
             <div className="yt-noplay">
               <p>No browser-playable video in this item.</p>
-              <button className="btn" onClick={() => (window.native ? window.native.openExternal(itemPageUrl(id)) : window.open(itemPageUrl(id)))}>Open on archive.org ↗</button>
+              <button className="btn" onClick={() => (window.native ? window.native.openExternal(itemPageUrl(id)) : window.open(itemPageUrl(id)))}>Open on archive.org <Icon name="external" size={16} /></button>
             </div>
           )}
         </div>
@@ -124,14 +129,14 @@ export default function VideoPage() {
           </div>
           <div className="yt-actions">
             <span className="yt-pill">
-              <button className={reaction === 'like' ? 'on' : ''} onClick={() => react('like')} title="Like (more like this)">👍 Like</button>
-              <button className={reaction === 'dislike' ? 'on' : ''} onClick={() => react('dislike')} title="Dislike (less like this)">👎</button>
+              <button className={reaction === 'like' ? 'on' : ''} onClick={() => react('like')} title="Like (more like this)"><Icon name="thumbUp" filled={reaction === 'like'} /> Like</button>
+              <button className={reaction === 'dislike' ? 'on' : ''} onClick={() => react('dislike')} title="Dislike (less like this)" aria-label="Dislike"><Icon name="thumbUp" className="flip" filled={reaction === 'dislike'} /></button>
             </span>
             <button className="yt-pill" onClick={() => library.toggleMyList({ identifier: id, title: item.title, year: item.year })}>
-              {inList ? '✓ Saved' : '+ Save'}
+              <Icon name="bookmark" filled={inList} /> {inList ? 'Saved' : 'Save'}
             </button>
-            <button className="yt-pill" onClick={copyLink}>{copied ? '✓ Copied' : '🔗 Copy link'}</button>
-            <Link className="yt-pill" to={`/title/${encodeURIComponent(id)}`}>Details</Link>
+            <button className="yt-pill" onClick={copyLink}><Icon name={copied ? 'check' : 'link'} /> {copied ? 'Copied' : 'Copy link'}</button>
+            <Link className="yt-pill" to={`/title/${encodeURIComponent(id)}`}><Icon name="info" /> Details</Link>
           </div>
         </div>
 

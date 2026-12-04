@@ -7,6 +7,7 @@ import { hasBuiltInTmdbKey, testTmdbKey, tmdbSettings, useTmdbKey } from '../api
 import { dislikedTags, interests, topTags, useInterests } from '../store/interests';
 import { setStartPage, useStartPage, type StartPage } from '../store/startPage';
 import { account, cleanError, useAccount } from '../api/account';
+import Icon from '../components/Icon';
 
 function updateText(u?: UpdateStatus) {
   if (!u) return 'Updates are only available in the desktop app.';
@@ -282,7 +283,7 @@ export default function SettingsPage() {
               myTags.map((t) => (
                 <span key={t.key} className="tag-chip" title={`About ${t.minutes} min watched`}>
                   {t.label}
-                  <button onClick={() => interests.forget(t.key)} aria-label={`Forget ${t.label}`}>×</button>
+                  <button onClick={() => interests.forget(t.key)} aria-label={`Forget ${t.label}`}><Icon name="close" size={12} /></button>
                 </span>
               ))
             ) : (
@@ -297,7 +298,7 @@ export default function SettingsPage() {
               {lessTags.map((t) => (
                 <span key={t.key} className="tag-chip less">
                   {t.label}
-                  <button onClick={() => interests.forget(t.key)} aria-label={`Stop showing less of ${t.label}`}>×</button>
+                  <button onClick={() => interests.forget(t.key)} aria-label={`Stop showing less of ${t.label}`}><Icon name="close" size={12} /></button>
                 </span>
               ))}
             </div>
@@ -334,6 +335,27 @@ export default function SettingsPage() {
             <button className="btn ghost small" onClick={() => window.native?.updates.openReleases()}>Release notes</button>
           </span>
         </div>
+      </section>
+
+      <section className="settings-card">
+        <h2>Keyboard shortcuts</h2>
+        <dl className="shortcuts">
+          {[
+            ['/', 'Search (anywhere)'],
+            ['Space / K', 'Play or pause'],
+            ['← / →', 'Back or forward 10 seconds (J / L work too)'],
+            ['F', 'Fullscreen'],
+            ['M', 'Mute'],
+            ['↑ / ↓', 'Previous or next clip in Shorts'],
+            ['Esc', 'Leave the player'],
+            ['Ctrl / ⌘ + Enter', 'Post a comment'],
+          ].map(([keys, what]) => (
+            <div key={keys}>
+              <dt>{keys.split(' / ').map((k, i) => <span key={k}>{i > 0 && ' / '}<kbd>{k}</kbd></span>)}</dt>
+              <dd>{what}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
       <section className="settings-card">

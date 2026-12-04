@@ -4,6 +4,7 @@ import { thumbUrl } from '../api/archive';
 import { displayTitle } from '../api/titles';
 import { useArtwork } from '../api/artwork';
 import { useInView } from '../hooks';
+import Icon from './Icon';
 
 interface Props {
   id: string;
@@ -43,7 +44,7 @@ export default function PosterCard({ id, title, year, description, progress, to,
               onRemove();
             }}
           >
-            ×
+            <Icon name="close" size={14} />
           </button>
         )}
         {progress != null && (

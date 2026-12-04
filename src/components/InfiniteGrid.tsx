@@ -11,6 +11,7 @@ export default function InfiniteGrid({ query, sort }: { query: string; sort: Sor
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
+  const [attempt, setAttempt] = useState(0); // bumped by "Try again"
   const sentinel = useRef<HTMLDivElement>(null);
 
   // Reset when the query changes.
@@ -39,7 +40,7 @@ export default function InfiniteGrid({ query, sort }: { query: string; sort: Sor
     return () => {
       alive = false;
     };
-  }, [query, sort, page]);
+  }, [query, sort, page, attempt]);
 
   const hasMore = total == null || page * ROWS < total;
   useEffect(() => {
@@ -52,13 +53,24 @@ export default function InfiniteGrid({ query, sort }: { query: string; sort: Sor
 
   return (
     <>
-      {total != null && <div className="result-count">{total.toLocaleString()} titles</div>}
+      {total != null && total > 0 && <div className="result-count">{total.toLocaleString()} results</div>}
       <div className="grid">
         {items.map((it) => <PosterCard key={it.identifier} id={it.identifier} title={it.title} year={it.year} description={it.description} />)}
         {loading && Array.from({ length: 12 }, (_, i) => <div key={`s${i}`} className="poster skeleton" />)}
       </div>
-      {error && <div className="empty">Something went wrong: {error}</div>}
-      {total === 0 && !loading && <div className="empty">Nothing found.</div>}
+      {error && (
+        <div className="empty-state">
+          <h2>archive.org didn't answer</h2>
+          <p>{error}</p>
+          <button className="btn" onClick={() => { setError(undefined); setAttempt((a) => a + 1); }}>Try again</button>
+        </div>
+      )}
+      {total === 0 && !loading && (
+        <div className="empty-state">
+          <h2>Nothing found</h2>
+          <p>Try fewer or different words.</p>
+        </div>
+      )}
       <div ref={sentinel} />
     </>
   );

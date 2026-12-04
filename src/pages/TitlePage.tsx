@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getItem, itemPageUrl, thumbUrl, type ItemDetails } from '../api/archive';
 import DownloadButton from '../components/DownloadButton';
@@ -8,6 +9,7 @@ import { displayTitle } from '../api/titles';
 import { Comments } from '../components/CommentsPanel';
 import { useReviews } from '../api/reviews';
 import { library, useLibrary } from '../store/library';
+import Icon from '../components/Icon';
 
 const quote = (s: string) => `"${s.replace(/["\\]/g, ' ')}"`;
 
@@ -25,6 +27,9 @@ export default function TitlePage() {
   const progress = useLibrary((s) => s.progress[id]);
   const art = useArtwork(item && { identifier: id, title: item.title, year: item.year, imdbId: item.imdbId });
   const reviewCount = useReviews(id).reviews?.length;
+  useEffect(() => {
+    if (item) document.title = `${displayTitle(item.title)} · Matinee`;
+  }, [item]);
 
   if (error) return <main className="page"><div className="empty">Couldn't load this title: {error.message}</div></main>;
   if (loading || !item) return <main className="detail"><div className="detail-hero skeleton" /></main>;
@@ -43,7 +48,7 @@ export default function TitlePage() {
           <div className="hero-bg" style={{ backgroundImage: `url(${thumbUrl(id)})` }} />
         )}
         <div className="hero-shade" />
-        <button className="back" onClick={() => navigate(-1)}>‹ Back</button>
+        <button className="back" onClick={() => navigate(-1)}><Icon name="chevronLeft" /> Back</button>
         <div className="detail-top">
           <img className="detail-poster" src={art?.posterLarge ?? thumbUrl(id)} alt="" />
           <div className="detail-info">
@@ -55,18 +60,18 @@ export default function TitlePage() {
             <div className="actions">
               {main ? (
                 <>
-                  {resume && <Link className="btn primary" to={playTo(resume.file)}>▶ Resume</Link>}
-                  <Link className={`btn ${resume ? '' : 'primary'}`} to={playTo(main.file)}>▶ {resume ? 'Play from start' : 'Play'}</Link>
+                  {resume && <Link className="btn primary" to={playTo(resume.file)}><Icon name="play" size={20} /> Resume</Link>}
+                  <Link className={`btn ${resume ? '' : 'primary'}`} to={playTo(main.file)}><Icon name="play" size={20} /> {resume ? 'Play from start' : 'Play'}</Link>
                 </>
               ) : (
                 <span className="notice">No browser-playable video in this item.</span>
               )}
               {main && item.videos.length === 1 && <DownloadButton item={item} video={main} />}
               <button className="btn" onClick={() => library.toggleMyList({ identifier: id, title: item.title, year: item.year })}>
-                {inList ? '✓ In My List' : '+ My List'}
+                <Icon name={inList ? 'check' : 'plus'} /> {inList ? 'In My List' : 'My List'}
               </button>
               <button className="btn ghost" onClick={() => window.native ? window.native.openExternal(itemPageUrl(id)) : window.open(itemPageUrl(id))}>
-                archive.org ↗
+                archive.org <Icon name="external" size={16} />
               </button>
             </div>
             {item.subjects.length > 0 && (

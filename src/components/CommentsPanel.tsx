@@ -4,6 +4,7 @@ import { cleanError, useAccount } from '../api/account';
 import { postReview, useReviews } from '../api/reviews';
 import { displayTitle } from '../api/titles';
 import { timeAgo as when } from '../hooks';
+import Icon from './Icon';
 
 /** Side panel (Shorts) with an item's archive.org reviews, and a box to add yours when logged in. */
 export default function CommentsPanel({ identifier, title, onClose }: { identifier: string; title: string; onClose: () => void }) {
@@ -15,7 +16,7 @@ export default function CommentsPanel({ identifier, title, onClose }: { identifi
           <h2>Comments{reviews ? ` · ${reviews.length}` : ''}</h2>
           <div className="comments-of">{displayTitle(title)}</div>
         </div>
-        <button className="btn ghost small" onClick={onClose} aria-label="Close comments">✕</button>
+        <button className="btn ghost small" onClick={onClose} aria-label="Close comments"><Icon name="close" /></button>
       </header>
       <Comments identifier={identifier} composerAtBottom />
     </aside>
