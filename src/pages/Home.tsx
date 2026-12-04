@@ -4,7 +4,7 @@ import Hero from '../components/Hero';
 import PosterCard from '../components/PosterCard';
 import { QueryRow, Shelf } from '../components/Row';
 import ShortsRow from '../components/ShortsRow';
-import { useLibrary } from '../store/library';
+import { library, useLibrary } from '../store/library';
 import { tagQuery, topTags, useInterests } from '../store/interests';
 
 /** Where "Recommended for you" looks: the same collections as the home channels, not the shorts mirrors. */
@@ -34,6 +34,7 @@ export default function Home() {
                 title={p.title}
                 progress={p.duration ? p.position / p.duration : undefined}
                 to={`/watch/${encodeURIComponent(p.identifier)}?f=${encodeURIComponent(p.file)}`}
+                onRemove={() => library.removeProgress(p.identifier)}
               />
             ))}
           </Shelf>

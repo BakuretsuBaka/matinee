@@ -12,9 +12,10 @@ interface Props {
   description?: string; // raw archive.org description; may contain an IMDb link used for artwork matching
   progress?: number; // 0..1
   to?: string;
+  onRemove?: () => void; // shows an × on hover (e.g. to drop a title from "Continue watching")
 }
 
-export default function PosterCard({ id, title, year, description, progress, to }: Props) {
+export default function PosterCard({ id, title, year, description, progress, to, onRemove }: Props) {
   const [failed, setFailed] = useState(false);
   const [artFailed, setArtFailed] = useState(false);
   const [ref, inView] = useInView<HTMLAnchorElement>('600px');
@@ -30,6 +31,20 @@ export default function PosterCard({ id, title, year, description, progress, to 
           <img key="ia" src={thumbUrl(id)} alt="" loading="lazy" onError={() => setFailed(true)} />
         ) : (
           <div className="poster-fallback">{displayTitle(title)}</div>
+        )}
+        {onRemove && (
+          <button
+            className="poster-remove"
+            aria-label="Remove"
+            title="Remove"
+            onClick={(e) => {
+              e.preventDefault(); // the card is a link
+              e.stopPropagation();
+              onRemove();
+            }}
+          >
+            ×
+          </button>
         )}
         {progress != null && (
           <div className="progress"><div style={{ width: `${Math.round(progress * 100)}%` }} /></div>
