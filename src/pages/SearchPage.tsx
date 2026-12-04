@@ -13,9 +13,9 @@ export default function SearchPage() {
     <main className="page">
       <div className="page-head">
         <h1>{q ? <>Results for “{q}”</> : 'Search'}</h1>
-        <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+        {query && <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
           {SORT_OPTIONS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-        </select>
+        </select>}
       </div>
       {query ? (
         <InfiniteGrid query={query} sort={sort} />

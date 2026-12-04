@@ -333,8 +333,14 @@ export function forgetItem(id: string) {
 export function getItem(id: string): Promise<ItemDetails> {
   const url = `${IA}/metadata/${encodeURIComponent(id)}`;
   return cached(url, async () => {
-    const data = await getJson<{ metadata?: Record<string, unknown>; files?: IAFile[]; reviews?: unknown; error?: string }>(url);
-    if (!data.metadata) throw new Error(data.error || 'Item not found');
+    const data = await getJson<{ metadata?: Record<string, unknown>; files?: IAFile[]; reviews?: unknown; error?: string; is_dark?: boolean }>(url);
+    if (!data.metadata) {
+      throw new Error(
+        data.is_dark
+          ? 'archive.org has taken this item down, so it can’t be played anymore.'
+          : data.error || 'archive.org doesn’t have an item with this name.',
+      );
+    }
     const m = data.metadata;
     const date = first(m.date);
     const rawDescription = Array.isArray(m.description) ? m.description.join('\n\n') : first(m.description);

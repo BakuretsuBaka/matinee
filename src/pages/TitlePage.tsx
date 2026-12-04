@@ -31,7 +31,22 @@ export default function TitlePage() {
     if (item) document.title = `${displayTitle(item.title)} · Matinee`;
   }, [item]);
 
-  if (error) return <main className="page"><div className="empty">Couldn't load this title: {error.message}</div></main>;
+  if (error)
+    return (
+      <main className="page">
+        <div className="empty-state">
+          <Icon name="film" size={40} />
+          <h2>This title isn't available</h2>
+          <p>{error.message}</p>
+          <div className="actions">
+            <button className="btn" onClick={() => navigate(-1)}><Icon name="chevronLeft" /> Go back</button>
+            <button className="btn ghost" onClick={() => (window.native ? window.native.openExternal(itemPageUrl(id)) : window.open(itemPageUrl(id)))}>
+              View on archive.org <Icon name="external" size={16} />
+            </button>
+          </div>
+        </div>
+      </main>
+    );
   if (loading || !item) return <main className="detail"><div className="detail-hero skeleton" /></main>;
 
   const main = item.videos[0];

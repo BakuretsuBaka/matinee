@@ -1,7 +1,7 @@
 // YouTube-style watch page for the Videos tab: player on the left with title, actions, description and
 // comments underneath, "Up next" on the right.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getItem, itemPageUrl, search, thumbUrl } from '../api/archive';
 import { displayTitle } from '../api/titles';
 import { Comments } from '../components/CommentsPanel';
@@ -17,6 +17,7 @@ import Icon from '../components/Icon';
 export default function VideoPage() {
   const { id = '' } = useParams();
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const { data: item, error, loading } = useAsync(() => getItem(id), [id]);
   // the metadata API has no view count; one tiny search gets it
   const { data: views } = useAsync(
@@ -87,7 +88,22 @@ export default function VideoPage() {
       setTimeout(() => setCopied(false), 1500);
     }, () => undefined);
 
-  if (error) return <main className="page"><div className="empty">Couldn't load this video: {error.message}</div></main>;
+  if (error)
+    return (
+      <main className="page">
+        <div className="empty-state">
+          <Icon name="film" size={40} />
+          <h2>This video isn't available</h2>
+          <p>{error.message}</p>
+          <div className="actions">
+            <button className="btn" onClick={() => navigate(-1)}><Icon name="chevronLeft" /> Go back</button>
+            <button className="btn ghost" onClick={() => (window.native ? window.native.openExternal(itemPageUrl(id)) : window.open(itemPageUrl(id)))}>
+              View on archive.org <Icon name="external" size={16} />
+            </button>
+          </div>
+        </div>
+      </main>
+    );
   if (loading || !item) return <main className="page watch-yt"><div className="yt-player skeleton" /></main>;
 
   const date = item.addeddate ?? item.date;

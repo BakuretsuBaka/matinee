@@ -35,12 +35,17 @@ export function Comments({ identifier, composerAtBottom = false }: { identifier:
   const [stars, setStars] = useState(0);
   const [busy, setBusy] = useState(false);
   const [postError, setPostError] = useState<string>();
+  const [showAll, setShowAll] = useState(false);
+  // on info / watch pages, a long thread shouldn't push everything else off the page
+  const INLINE_LIMIT = 5;
+  const shown = composerAtBottom || showAll ? reviews : reviews?.slice(0, INLINE_LIMIT);
 
   // a new clip: start a fresh draft (or your existing comment, to edit)
   useEffect(() => {
     setBody('');
     setStars(0);
     setPostError(undefined);
+    setShowAll(false);
   }, [identifier]);
 
   const send = async () => {
@@ -62,8 +67,10 @@ export function Comments({ identifier, composerAtBottom = false }: { identifier:
         {loading && <div className="spinner" />}
         {error && <p className="setting-hint">Couldn’t load comments: {error}</p>}
         {reviews?.length === 0 && <p className="setting-hint">No comments yet{me.loggedIn ? '. Be the first!' : '.'}</p>}
-        {reviews?.map((r, i) => (
+        {shown?.map((r, i) => (
           <article key={`${r.reviewer}-${i}`} className={`comment ${r.reviewer === me.screenname ? 'mine' : ''}`}>
+            <div className="comment-avatar" aria-hidden>{r.reviewer.trim()[0]?.toUpperCase() ?? '?'}</div>
+            <div className="comment-main">
             <div className="comment-head">
               <strong>{r.reviewer}</strong>
               <span>{when(r.date)}</span>
@@ -72,8 +79,14 @@ export function Comments({ identifier, composerAtBottom = false }: { identifier:
             {/* archive.org reviews have a title; skip it when it's just the start of the text */}
             {r.title && !r.body.startsWith(r.title) && <div className="comment-title">{r.title}</div>}
             <p>{r.body}</p>
+            </div>
           </article>
         ))}
+        {reviews && shown && reviews.length > shown.length && (
+          <button className="btn ghost small comments-more" onClick={() => setShowAll(true)}>
+            Show all {reviews.length} comments
+          </button>
+        )}
       </div>
 
   );
