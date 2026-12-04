@@ -16,6 +16,9 @@ const MAX_REACTIONS = 3000;
 const SKIP_SECONDS = -20;
 const FINISH_SECONDS = 45;
 const CREATOR_PREFIX = 'by:';
+// how much past liking shields a tag from a new dislike (and vice versa): a tag with ~5 minutes of liking
+// takes half the blame an unknown tag does
+const BLAME_SCALE = 450;
 
 export type Reaction = 'like' | 'dislike';
 
@@ -83,13 +86,20 @@ function addToTags(current: Record<string, Tag>, subjects: string[], seconds: nu
     (e): e is [string, string] => !!e[0],
   );
   if (!keys.length) return current;
-  const share = seconds / Math.sqrt(keys.length);
   const now = Date.now();
+  const before = keys.map(([key]) => (current[key] ? decayed(current[key], now) : 0));
+  // Who gets the credit or the blame. Disliking a "bread, cake" video doesn't mean you dislike both: if
+  // you've happily watched lots of cake, the dislike lands mostly on bread. The same goes the other way:
+  // a like barely helps a tag you keep disliking. Tags we know nothing about yet split it evenly, and
+  // later viewing sorts them out.
+  const weights = before.map((score) => Math.exp((seconds < 0 ? -Math.max(0, score) : Math.min(0, score)) / BLAME_SCALE));
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const total = seconds * Math.sqrt(keys.length); // same total as before: each tag gets seconds/√n when even
   const tags = { ...current };
-  for (const [key, label] of keys) {
+  keys.forEach(([key, label], i) => {
     const prev = tags[key];
-    tags[key] = { label: prev?.label ?? label, score: (prev ? decayed(prev, now) : 0) + share, at: now };
-  }
+    tags[key] = { label: prev?.label ?? label, score: before[i] + (total * weights[i]) / sum, at: now };
+  });
   // keep the file small: drop tags that have faded to nothing (either way)
   for (const [k, t] of Object.entries(tags)) if (Math.abs(decayed(t, now)) < 1) delete tags[k];
   return tags;
@@ -208,10 +218,29 @@ export function dislikedTags(s: InterestState = state, n = 12): TopTag[] {
     .map(({ key, label, score }) => ({ key, label: displayLabel(label), minutes: Math.round(-score / 60) }));
 }
 
-/** True for content you've said you don't want: a disliked clip, or tags that are mostly dislikes. */
-export function isUnwanted(clip: string, subjects: string[]) {
-  return state.reactions[clip] === 'dislike' || interests.tagScore(subjects) <= -MIN_SECONDS;
+/**
+ * How much you seem to like something, from -1 to 1, weighing all its tags (and uploader) together: one
+ * disliked tag among several you watch a lot still comes out positive. Scores are spread over the item's
+ * tags the same way watching credits them, and squashed so a few strong tags can't run away with it.
+ */
+export function affinity(subjects: string[]): number {
+  if (!state.enabled || !subjects.length) return 0;
+  return Math.tanh(interests.tagScore(subjects) / Math.sqrt(subjects.length) / 600);
 }
+
+/**
+ * Whether to leave this one out this time. Only a clip you disliked yourself is always out; for everything
+ * else it's a dice roll that gets less likely to show the more you lean against it (never below 1 in 10),
+ * so "less of" means less, not never, and a tag can win you back.
+ */
+export function isUnwanted(clip: string, subjects: string[]) {
+  if (state.reactions[clip] === 'dislike') return true;
+  const a = affinity(subjects);
+  return a < 0 && Math.random() > 1 + a * 0.9;
+}
+
+/** Ranking weight for feeds: 1 for neutral, up to 3 for things you clearly like. */
+export const likeBoost = (subjects: string[]) => 1 + 2 * Math.max(0, affinity(subjects));
 
 /** Solr clause matching any of these tags, e.g. subject:("jazz" OR "trains"). */
 export function tagQuery(tags: TopTag[]): string | undefined {

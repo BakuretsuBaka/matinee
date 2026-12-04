@@ -1,97 +1,74 @@
-// The Videos tab, laid out like YouTube's home page: a guide sidebar on the left, a bar of topic chips,
-// then one big grid of 16:9 videos (not Netflix-style rows), with a Shorts shelf slotted into it.
+// The Videos tab, like YouTube's home page: no categories or rows, just one endless grid of videos from
+// anywhere on archive.org that the app thinks you'd like. Each page of the feed mixes
+//  - popular videos (a random page of all-time or this-week popularity, leaning towards the top),
+//  - with recommendations on, videos matching a weighted-random handful of your tags (and twice as many),
+// then shuffles them, with popular videos and good matches for you more likely to come first.
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, NavLink, useSearchParams } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { loadMoreShorts, useShorts } from '../api/shorts';
 import { useLibrary } from '../store/library';
 import { search, thumbUrl, type SearchItem, type SortKey } from '../api/archive';
 import { displayTitle } from '../api/titles';
 import { formatViews, timeAgo } from '../hooks';
-import { isUnwanted, sampleTags, signals, tagQuery, topTags, useInterests } from '../store/interests';
+import { isUnwanted, likeBoost, sampleTags, signals, tagQuery, topTags, useInterests } from '../store/interests';
 
-/** Community Video: what people upload themselves, the closest thing archive.org has to YouTube. */
-export const VIDEOS_BASE = 'collection:opensource_movies';
-const ROWS = 24;
-
-interface Chip {
-  key: string;
-  label: string;
-  /** Items for page n (1-based). */
-  load: (page: number) => Promise<SearchItem[]>;
-}
-
-const plain = (query: string, sort: SortKey) => async (page: number) =>
-  (await search({ query, sort, rows: ROWS, page })).items;
+/** Every video (search() already limits to mediatype:movies and leaves out restricted items). */
+export const VIDEOS_BASE = 'mediatype:movies';
 
 export const quote = (s: string) => `"${s.replace(/["\\]/g, ' ')}"`;
 
+const randomInt = (n: number) => Math.floor(Math.random() * n);
+/** A page number from 1 to max, mostly near the top (the most popular), sometimes deep. */
+const topHeavyPage = (max: number) => 1 + Math.floor(Math.random() ** 2 * max);
+
+/** One page of the feed: popular videos and, if you have favourite tags, matches for you, in a weighted shuffle. */
+async function feedPage(personal: boolean): Promise<SearchItem[]> {
+  const popularSort: SortKey = Math.random() < 0.5 ? 'week desc' : 'downloads desc';
+  const tags = personal ? tagQuery(sampleTags(4)) : undefined;
+  const [popular, mine] = await Promise.all([
+    search({ query: VIDEOS_BASE, sort: popularSort, rows: tags ? 8 : 24, page: topHeavyPage(popularSort === 'week desc' ? 30 : 120) }),
+    tags
+      ? search({ query: `${VIDEOS_BASE} AND ${tags}`, sort: (['downloads desc', 'week desc', 'addeddate desc'] as SortKey[])[randomInt(3)], rows: 16, page: topHeavyPage(10) })
+      : undefined,
+  ]);
+  const items = [...popular.items, ...(mine?.items ?? [])];
+  // weighted shuffle (Efraimidis–Spirakis): bigger weight, earlier on average, but never a fixed order
+  const weight = (i: SearchItem) => (1 + Math.log10(1 + (i.downloads ?? 0)) / 3) * likeBoost(signals(i.subject, i.creator));
+  return items
+    .map((i) => ({ i, k: Math.random() ** (1 / weight(i)) }))
+    .sort((a, b) => b.k - a.k)
+    .map((x) => x.i);
+}
+
 export default function VideosPage() {
-  const [params, setParams] = useSearchParams();
   const interestState = useInterests();
   const myTags = useMemo(() => topTags(interestState, 8), [interestState.enabled]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const chips = useMemo<Chip[]>(() => {
-    const list: Chip[] = [];
-    if (myTags.length) {
-      list.push({
-        key: 'foryou',
-        label: 'For you',
-        // two thirds from a fresh random mix of your tags, one third what's trending, interleaved
-        load: async (page) => {
-          const tags = tagQuery(sampleTags(4));
-          const [mine, trending] = await Promise.all([
-            search({ query: `${VIDEOS_BASE} AND ${tags}`, sort: page % 2 ? 'week desc' : 'downloads desc', rows: 16, page: Math.ceil(page / 2) }),
-            search({ query: VIDEOS_BASE, sort: 'week desc', rows: 8, page }),
-          ]);
-          const out: SearchItem[] = [];
-          for (let i = 0; i < Math.max(mine.items.length, trending.items.length * 2); i++) {
-            if (mine.items[i]) out.push(mine.items[i]);
-            if (i % 2 && trending.items[(i - 1) / 2]) out.push(trending.items[(i - 1) / 2]);
-          }
-          return out;
-        },
-      });
-    }
-    list.push(
-      { key: 'trending', label: 'Trending', load: plain(VIDEOS_BASE, 'week desc') },
-      { key: 'new', label: 'New', load: plain(VIDEOS_BASE, 'addeddate desc') },
-      { key: 'popular', label: 'Most viewed', load: plain(VIDEOS_BASE, 'downloads desc') },
-      ...myTags.map((t) => ({ key: `tag:${t.key}`, label: t.label, load: plain(`${VIDEOS_BASE} AND subject:${quote(t.label)}`, 'week desc') })),
-    );
-    return list;
-  }, [myTags]);
-
-  const chip = chips.find((c) => c.key === params.get('c')) ?? chips[0];
+  const personal = myTags.length > 0;
+  const load = useMemo(() => () => feedPage(personal), [personal]);
 
   return (
     <main className="page videos-page">
-      <Guide tags={myTags.map((t) => ({ key: `tag:${t.key}`, label: t.label }))} active={chip.key} />
+      <Guide tags={myTags} />
       <div className="videos-main">
-      <div className="chip-bar">
-        {chips.map((c) => (
-          <button key={c.key} className={`chip ${c === chip ? 'on' : ''}`} onClick={() => setParams({ c: c.key }, { replace: true })}>
-            {c.label}
-          </button>
-        ))}
-      </div>
-      {!interestState.enabled && (
-        <p className="setting-hint">
-          Want a “For you” feed? Turn on recommendations in <Link className="link" to="/settings">Settings</Link>; it learns from what you watch, on this computer only.
-        </p>
-      )}
-      <VideoGrid key={chip.key} load={chip.load} />
+        {!interestState.enabled && (
+          <p className="setting-hint">
+            These are popular videos picked at random. Turn on recommendations in <Link className="link" to="/settings">Settings</Link> and
+            this feed adapts to what you watch (it learns on this computer only).
+          </p>
+        )}
+        <VideoGrid key={String(personal)} load={load} />
       </div>
     </main>
   );
 }
 
 /** YouTube's left "guide": where to go, then your topics. */
-function Guide({ tags, active }: { tags: { key: string; label: string }[]; active: string }) {
+function Guide({ tags }: { tags: { key: string; label: string }[] }) {
   const saved = useLibrary((s) => Object.keys(s.myList).length);
   const watching = useLibrary((s) => Object.keys(s.progress).length);
   return (
     <nav className="yt-guide">
-      <NavLink to="/videos" end className={() => (active.startsWith('tag:') ? '' : 'active')}><span>⌂</span>Home</NavLink>
+      <NavLink to="/videos" end><span>⌂</span>Home</NavLink>
       <NavLink to="/shorts"><span>▶</span>Shorts</NavLink>
       <hr />
       <div className="yt-guide-head">You</div>
@@ -103,7 +80,7 @@ function Guide({ tags, active }: { tags: { key: string; label: string }[]; activ
           <hr />
           <div className="yt-guide-head">Your topics</div>
           {tags.map((t) => (
-            <Link key={t.key} to={`/videos?c=${encodeURIComponent(t.key)}`} className={active === t.key ? 'active' : ''}>
+            <Link key={t.key} to={`/search?q=${encodeURIComponent(t.label)}`}>
               <span>#</span>{t.label}
             </Link>
           ))}

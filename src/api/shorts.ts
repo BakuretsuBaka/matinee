@@ -179,9 +179,7 @@ function add(clips: Short[]) {
       !watched.has(s.key) &&
       !watchedItems.has(s.identifier) &&
       !isUnwanted(s.key, shortSignals(s)) &&
-      !creatorFull(s) &&
-      // leaning towards things you've skipped or disliked, but not clearly unwanted: show only half of them
-      !(interests.tagScore(shortSignals(s)) < 0 && Math.random() < 0.5),
+      !creatorFull(s),
   );
   if (!fresh.length) return 0;
   fresh.forEach((s) => {

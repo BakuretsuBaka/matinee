@@ -241,9 +241,11 @@ export default function SettingsPage() {
           <div>
             <div className="setting-label">Learn from what I watch</div>
             <div className="setting-hint">
-              Counts how long you watch videos with each archive.org tag, on this computer only, plus your likes and
-              dislikes in Shorts. Your favourite tags then add a “Recommended for you” row on Home and mix more
-              matching clips into Shorts; tags you dislike are kept out of Shorts. Older viewing slowly fades out.
+              Counts how long you watch videos with each archive.org tag and uploader, on this computer only, plus
+              likes, dislikes, skips and clips watched to the end. Each video is weighed on all its tags together:
+              the more it matches what you watch, the more often it comes up in Videos, Shorts and “Recommended for
+              you” on Home; the more it leans towards what you skip or dislike, the rarer it gets, but it never
+              disappears for good (only videos you disliked yourself do). Older viewing slowly fades out.
             </div>
           </div>
           <input
@@ -274,7 +276,7 @@ export default function SettingsPage() {
               {lessTags.map((t) => (
                 <span key={t.key} className="tag-chip less">
                   {t.label}
-                  <button onClick={() => interests.forget(t.key)} aria-label={`Stop hiding ${t.label}`}>×</button>
+                  <button onClick={() => interests.forget(t.key)} aria-label={`Stop showing less of ${t.label}`}>×</button>
                 </span>
               ))}
             </div>
