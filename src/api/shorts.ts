@@ -1,8 +1,10 @@
-// Shorts: vertical videos under 10 minutes, for the swipe feed.
+// Shorts: videos under 10 minutes, for the swipe feed. Like TikTok / Reels, landscape clips are allowed
+// too; the feed shows them fitted into the portrait frame.
 //
-// archive.org's search can't filter by orientation or length, so we search the places short vertical
-// clips live (mirrored TikToks and YouTube Shorts, things tagged "shorts" / "vertical video"), then check
-// each item's files for a portrait rendition (height > width) that runs at most MAX_SECONDS.
+// archive.org's search has no usable length field (runtime is almost never filled in), so we search the
+// places short clips live (mirrored TikToks and YouTube Shorts, things tagged "shorts" / "vertical video")
+// limited to small items (MAX_ITEM_BYTES, which keeps out long videos and huge channel archives), then
+// check each item's files for a clip that runs at most MAX_SECONDS.
 // Channel archives hold many clips in one item; each qualifying clip becomes its own short.
 //
 // To feel instant like TikTok:
@@ -15,9 +17,12 @@ import { useSyncExternalStore } from 'react';
 import { getItem, search, type Video } from './archive';
 import { interests, tagQuery, topTags } from '../store/interests';
 
-const SOURCES = ['collection:tiktoks', 'subject:shorts', 'subject:"youtube shorts"', 'subject:tiktok', 'subject:"vertical video"'];
+const PLACES = ['collection:tiktoks', 'subject:shorts', 'subject:"youtube shorts"', 'subject:tiktok', 'subject:"vertical video"'];
+const MAX_ITEM_BYTES = 30_000_000;
+const SMALL = `item_size:[* TO ${MAX_ITEM_BYTES}]`;
+const SOURCES = PLACES.map((p) => `${p} AND ${SMALL}`);
 /** The same places in one query, for the recommendations search (combined with your tags). */
-export const SHORTS_QUERY = `(${SOURCES.join(' OR ')})`;
+export const SHORTS_QUERY = `(${PLACES.join(' OR ')}) AND ${SMALL}`;
 const MAX_SECONDS = 10 * 60;
 const PAGE_ROWS = 15;
 const PER_ITEM = 25; // cap clips taken from one channel archive so it can't flood the feed
@@ -25,7 +30,7 @@ const WORKERS = 8; // item checks running at once
 const BATCH = 10; // new clips per loadMoreShorts
 const SEARCH_TIMEOUT = 35_000; // the desktop app itself gives up after 30 s
 const START_PAGES = 8; // start each search on a random early page, so every visit isn't the same feed
-const CACHE_KEY = 'matinee.shorts.cache.v1';
+const CACHE_KEY = 'matinee.shorts.cache.v2'; // v2: landscape clips allowed
 const WATCHED_KEY = 'matinee.shorts.watched.v1';
 const CACHE_MAX = 150;
 const CACHE_MAX_AGE = 3 * 86_400_000;
@@ -42,8 +47,11 @@ export interface Short {
 export const shortKey = (identifier: string, file: string) => `${identifier}/${file}`;
 
 export function isShortVideo(v: Video) {
-  return !!(v.width && v.height && v.height > v.width && v.durationSec && v.durationSec <= MAX_SECONDS);
+  return !!(v.durationSec && v.durationSec <= MAX_SECONDS);
 }
+
+/** Wider than tall: shown fitted into the portrait frame, with a fullscreen button. */
+export const isLandscape = (v: Video) => !!(v.width && v.height && v.width > v.height);
 
 async function shortsFromItem(identifier: string): Promise<Short[]> {
   const item = await getItem(identifier);

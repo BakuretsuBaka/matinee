@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { thumbUrl } from '../api/archive';
-import { ensureShort, loadMoreShorts, markWatched, useShorts, type Short } from '../api/shorts';
+import { ensureShort, isLandscape, loadMoreShorts, markWatched, useShorts, type Short } from '../api/shorts';
 import { displayTitle } from '../api/titles';
 import { useWatchTime } from '../store/interests';
 import { library, useLibrary } from '../store/library';
+
+// kept across visits, like the feed itself
+let mutedPref = false;
 
 /**
  * Full-screen vertical feed like TikTok / Reels: one clip per screen, the visible clip plays on a loop.
@@ -13,11 +16,16 @@ import { library, useLibrary } from '../store/library';
  */
 export default function ShortsPage() {
   const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const { shorts, loading, done, error } = useShorts();
   const feed = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMutedState] = useState(mutedPref);
+  const setMuted = (f: (m: boolean) => boolean) =>
+    setMutedState((m) => {
+      mutedPref = f(m);
+      return mutedPref;
+    });
   const [ready, setReady] = useState(false);
   const [slow, setSlow] = useState(false);
 
@@ -38,6 +46,15 @@ export default function ShortsPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // keep the current clip in the address, so coming back from Details (or anywhere) lands on it again
+  const current = shorts[active];
+  useEffect(() => {
+    if (!ready || !current) return;
+    if (params.get('id') === current.identifier && params.get('f') === current.video.file) return;
+    setParams({ id: current.identifier, f: current.video.file }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, current?.key]);
 
   // keep several clips ahead loaded (the first ones arrive one by one)
   useEffect(() => {
@@ -100,6 +117,7 @@ export default function ShortsPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.fullscreenElement) return; // the fullscreen video handles its own keys; Esc just exits it
       if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); go(1); }
       else if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); go(-1); }
       else if (e.key === 'm') setMuted((m) => !m);
@@ -167,6 +185,8 @@ function ShortSlide({
   const [paused, setPaused] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [fullscreen, setFullscreen] = useState(false);
+  const landscape = isLandscape(short.video);
   const inList = useLibrary((s) => !!s.myList[short.identifier]);
   useWatchTime(ref, short.subjects, short.key);
 
@@ -176,6 +196,7 @@ function ShortSlide({
     if (!v) return;
     if (!active) {
       v.pause();
+      if (document.fullscreenElement === v) document.exitFullscreen().catch(() => undefined);
       return;
     }
     v.currentTime = 0;
@@ -191,6 +212,14 @@ function ShortSlide({
     else { v.pause(); setPaused(true); }
   };
 
+  // temporary fullscreen for landscape clips, like Reels; Esc or the button in the player leaves it
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement === ref.current);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const enterFullscreen = () => ref.current?.requestFullscreen().catch(() => undefined);
+
   const seek = (e: MouseEvent<HTMLDivElement>) => {
     const v = ref.current;
     if (!v?.duration) return;
@@ -202,7 +231,9 @@ function ShortSlide({
     <section className="short-slide" data-index={index}>
       <div className="short-backdrop" style={{ backgroundImage: `url(${thumbUrl(short.identifier)})` }} />
       <div className="short-stage">
-        <div className="short-frame">
+        <div className={`short-frame ${landscape ? 'landscape' : ''}`}>
+          {/* blurred copy fills the space around clips that aren't 9:16 (landscape ones especially) */}
+          <div className="short-frame-blur" style={{ backgroundImage: `url(${thumbUrl(short.identifier)})` }} />
           {/* only clips near the screen get a source, so scrolling stays light */}
           <video
             ref={ref}
@@ -211,8 +242,9 @@ function ShortSlide({
             preload={load ?? 'none'}
             loop
             playsInline
+            controls={fullscreen}
             muted={muted}
-            onClick={toggle}
+            onClick={fullscreen ? undefined : toggle} // in fullscreen the native controls handle clicks
             onWaiting={() => setBuffering(true)}
             onPlaying={() => setBuffering(false)}
             onCanPlay={() => setBuffering(false)}
@@ -224,6 +256,11 @@ function ShortSlide({
             <div className="short-title">{displayTitle(short.title)}</div>
             {short.creator && <div className="short-creator">{short.creator}</div>}
           </div>
+          {landscape && (
+            <button className="short-fullscreen" onClick={enterFullscreen} aria-label="Fullscreen" title="Fullscreen">
+              ⛶
+            </button>
+          )}
           <div className="short-progress" onClick={seek}><div style={{ width: `${progress * 100}%` }} /></div>
         </div>
         <div className="short-actions">
