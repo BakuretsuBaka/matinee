@@ -140,6 +140,15 @@ export interface Video {
   subtitles: { label: string; url: string; lang?: string; file: string }[];
 }
 
+/** A review on archive.org; Matinee shows these as comments. */
+export interface Review {
+  reviewer: string;
+  title: string;
+  body: string;
+  stars?: number;
+  date?: string; // "2005-07-13 19:45:16"
+}
+
 export interface ItemDetails {
   identifier: string;
   title: string;
@@ -154,6 +163,7 @@ export interface ItemDetails {
   language?: string;
   license?: string;
   videos: Video[];
+  reviews: Review[]; // newest first
 }
 
 // Formats Chromium (Electron) can decode natively. Theora/MPEG-2/AVI/etc. are skipped.
@@ -254,10 +264,29 @@ export function htmlToText(html?: string): string | undefined {
   );
 }
 
+function parseReviews(raw: unknown): Review[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((r: Record<string, unknown>) => ({
+      reviewer: String(r.reviewer ?? 'Anonymous'),
+      title: String(r.reviewtitle ?? ''),
+      body: String(r.reviewbody ?? ''),
+      stars: Number(r.stars) || undefined,
+      date: r.reviewdate ? String(r.reviewdate) : r.createdate ? String(r.createdate) : undefined,
+    }))
+    .filter((r) => r.body || r.title)
+    .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+}
+
+/** Drop an item from the cache so the next getItem() sees fresh data (e.g. after posting a review). */
+export function forgetItem(id: string) {
+  cache.delete(`${IA}/metadata/${encodeURIComponent(id)}`);
+}
+
 export function getItem(id: string): Promise<ItemDetails> {
   const url = `${IA}/metadata/${encodeURIComponent(id)}`;
   return cached(url, async () => {
-    const data = await getJson<{ metadata?: Record<string, unknown>; files?: IAFile[]; error?: string }>(url);
+    const data = await getJson<{ metadata?: Record<string, unknown>; files?: IAFile[]; reviews?: unknown; error?: string }>(url);
     if (!data.metadata) throw new Error(data.error || 'Item not found');
     const m = data.metadata;
     const date = first(m.date);
@@ -276,6 +305,7 @@ export function getItem(id: string): Promise<ItemDetails> {
       language: first(m.language),
       license: first(m.licenseurl),
       videos: extractVideos(id, data.files ?? []),
+      reviews: parseReviews(data.reviews),
     };
   });
 }

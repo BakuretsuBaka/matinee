@@ -298,3 +298,33 @@ body:has(.shorts-page) .navbar { background: #000; }
 .poster-remove:hover { background: rgba(0,0,0,.95); }
 
 .tag-chip.less { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(255,255,255,.3); }
+
+/* ---------- archive.org account ---------- */
+.login-form { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.login-form input { flex: 1 1 200px; min-width: 0; padding: 10px 12px; border-radius: var(--radius); background: #0f0f14; border: 1px solid #3a3a44; outline: none; }
+.login-form input:focus { border-color: var(--fg); }
+
+/* ---------- Shorts comments panel (beside the clip, like Reels on desktop) ---------- */
+.shorts-page.with-comments .shorts-feed { padding-right: 380px; }
+.shorts-page.with-comments .shorts-nav { right: 404px; }
+.shorts-page.with-comments .short-frame { max-width: calc(100vw - 380px - 120px); }
+.comments-panel { position: fixed; top: 64px; right: 0; bottom: 0; width: 380px; z-index: 6; display: flex; flex-direction: column;
+  background: #111118; border-left: 1px solid #24242d; }
+.comments-panel header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 16px 18px 12px; border-bottom: 1px solid #24242d; }
+.comments-panel h2 { margin: 0; font-size: 16px; }
+.comments-of { color: var(--muted); font-size: 12px; margin-top: 3px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+.comments-list { flex: 1; overflow-y: auto; padding: 8px 18px; overscroll-behavior: contain; }
+.comments-list .spinner { margin: 30px auto; }
+.comment { padding: 12px 0; border-bottom: 1px solid #1d1d25; }
+.comment.mine { border-left: 2px solid var(--accent); padding-left: 10px; margin-left: -12px; }
+.comment-head { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+.comment-head span { color: var(--muted); font-size: 12px; }
+.comment-stars { color: var(--accent) !important; letter-spacing: 1px; }
+.comment-title { font-weight: 600; font-size: 14px; margin-top: 5px; }
+.comment p { margin: 5px 0 0; font-size: 14px; line-height: 1.5; color: #d8d8de; white-space: pre-wrap; overflow-wrap: anywhere; }
+.comments-panel footer { padding: 12px 18px 16px; border-top: 1px solid #24242d; }
+.comments-panel textarea { width: 100%; resize: vertical; min-height: 64px; padding: 10px 12px; border-radius: var(--radius); background: #0b0b0f; border: 1px solid #3a3a44; outline: none; font: inherit; font-size: 14px; color: inherit; }
+.comments-panel textarea:focus { border-color: var(--fg); }
+.comment-compose-row { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 6px; }
+.star-picker button { background: none; border: 0; padding: 0 2px; font-size: 18px; color: #3a3a44; cursor: pointer; }
+.star-picker button.on, .star-picker button:hover { color: var(--accent); }

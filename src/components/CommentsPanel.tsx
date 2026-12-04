@@ -1,0 +1,124 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { cleanError, useAccount } from '../api/account';
+import { postReview, useReviews } from '../api/reviews';
+import { displayTitle } from '../api/titles';
+
+const when = (date?: string) => {
+  if (!date) return '';
+  const t = Date.parse(date.replace(' ', 'T') + 'Z');
+  if (!Number.isFinite(t)) return date.slice(0, 10);
+  const days = Math.floor((Date.now() - t) / 86_400_000);
+  if (days < 1) return 'today';
+  if (days < 30) return `${days}d ago`;
+  if (days < 365) return `${Math.floor(days / 30)}mo ago`;
+  return `${Math.floor(days / 365)}y ago`;
+};
+
+/** Side panel with an item's archive.org reviews, and a box to add yours when logged in. */
+export default function CommentsPanel({ identifier, title, onClose }: { identifier: string; title: string; onClose: () => void }) {
+  const { reviews, loading, error } = useReviews(identifier);
+  const me = useAccount();
+  const mine = me.loggedIn ? reviews?.find((r) => r.reviewer === me.screenname) : undefined;
+  const [body, setBody] = useState('');
+  const [stars, setStars] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [postError, setPostError] = useState<string>();
+
+  // a new clip: start a fresh draft (or your existing comment, to edit)
+  useEffect(() => {
+    setBody('');
+    setStars(0);
+    setPostError(undefined);
+  }, [identifier]);
+
+  const send = async () => {
+    setBusy(true);
+    setPostError(undefined);
+    try {
+      await postReview(identifier, { body, stars: stars || undefined });
+      setBody('');
+      setStars(0);
+    } catch (e) {
+      setPostError(cleanError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <aside className="comments-panel" onKeyDown={(e) => e.stopPropagation()}>
+      <header>
+        <div>
+          <h2>Comments{reviews ? ` · ${reviews.length}` : ''}</h2>
+          <div className="comments-of">{displayTitle(title)}</div>
+        </div>
+        <button className="btn ghost small" onClick={onClose} aria-label="Close comments">✕</button>
+      </header>
+
+      <div className="comments-list">
+        {loading && <div className="spinner" />}
+        {error && <p className="setting-hint">Couldn’t load comments: {error}</p>}
+        {reviews?.length === 0 && <p className="setting-hint">No comments yet{me.loggedIn ? '. Be the first!' : '.'}</p>}
+        {reviews?.map((r, i) => (
+          <article key={`${r.reviewer}-${i}`} className={`comment ${r.reviewer === me.screenname ? 'mine' : ''}`}>
+            <div className="comment-head">
+              <strong>{r.reviewer}</strong>
+              <span>{when(r.date)}</span>
+              {r.stars ? <span className="comment-stars" title={`${r.stars} of 5`}>{'★'.repeat(r.stars)}</span> : null}
+            </div>
+            {/* archive.org reviews have a title; skip it when it's just the start of the text */}
+            {r.title && !r.body.startsWith(r.title) && <div className="comment-title">{r.title}</div>}
+            <p>{r.body}</p>
+          </article>
+        ))}
+      </div>
+
+      <footer>
+        {me.loggedIn ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (body.trim()) send();
+            }}
+          >
+            <textarea
+              placeholder={mine ? 'Edit your comment (replaces it)…' : `Comment as ${me.screenname}…`}
+              value={body}
+              maxLength={5000}
+              rows={3}
+              onChange={(e) => setBody(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && body.trim()) send();
+              }}
+            />
+            <div className="comment-compose-row">
+              <span className="star-picker" role="radiogroup" aria-label="Stars (optional)">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    className={n <= stars ? 'on' : ''}
+                    onClick={() => setStars(stars === n ? 0 : n)}
+                    aria-label={`${n} star${n > 1 ? 's' : ''}`}
+                  >
+                    ★
+                  </button>
+                ))}
+              </span>
+              <button className="btn primary small" type="submit" disabled={busy || !body.trim()}>
+                {busy ? 'Posting…' : mine ? 'Replace' : 'Post'}
+              </button>
+            </div>
+            {postError && <div className="status error">{postError}</div>}
+            <div className="setting-hint">Posted as an archive.org review: one per video, public on archive.org.</div>
+          </form>
+        ) : (
+          <p className="setting-hint">
+            <Link className="link" to="/settings">Log in to archive.org in Settings</Link> to comment.
+          </p>
+        )}
+      </footer>
+    </aside>
+  );
+}

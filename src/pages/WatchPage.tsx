@@ -21,6 +21,7 @@ async function loadItem(id: string): Promise<ItemDetails> {
       year: recs[0].year,
       subjects: [],
       collections: [],
+      reviews: [],
       videos: recs
         .sort((a, b) => a.file.localeCompare(b.file, undefined, { numeric: true }))
         .map((r) => ({ file: r.file, url: localVideoUrl(r.key), title: r.title, durationSec: r.durationSec, subtitles: [] })),

@@ -34,5 +34,16 @@ contextBridge.exposeInMainWorld('native', {
       return () => ipcRenderer.removeListener('downloads:changed', listener);
     },
   },
+  account: {
+    status: () => ipcRenderer.invoke('account:status'),
+    login: (email, password) => ipcRenderer.invoke('account:login', email, password),
+    logout: () => ipcRenderer.invoke('account:logout'),
+    review: (identifier, review) => ipcRenderer.invoke('account:review', identifier, review),
+    onChange: (cb) => {
+      const listener = (_e, s) => cb(s);
+      ipcRenderer.on('account:changed', listener);
+      return () => ipcRenderer.removeListener('account:changed', listener);
+    },
+  },
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
 });

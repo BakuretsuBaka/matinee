@@ -4,6 +4,7 @@ const { app, BrowserWindow, ipcMain, net, shell } = require('electron');
 const path = require('node:path');
 const { initUpdater } = require('./updater.cjs');
 const { initDownloads, shutdownDownloads } = require('./downloads.cjs'); // also registers matinee-media://
+const { initAccount } = require('./account.cjs');
 
 const ALLOWED_HOSTS = /(^|\.)archive\.org$/;
 
@@ -142,6 +143,7 @@ app.whenReady().then(() => {
   if (!app.isPackaged && process.platform === 'darwin') app.dock.setIcon(path.join(__dirname, '../build/icon.png'));
   initUpdater();
   initDownloads();
+  initAccount();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

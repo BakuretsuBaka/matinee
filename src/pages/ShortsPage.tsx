@@ -4,6 +4,8 @@ import { thumbUrl } from '../api/archive';
 import { ensureShort, isLandscape, loadMoreShorts, markWatched, pruneUnwanted, useShorts, type Short } from '../api/shorts';
 import { displayTitle } from '../api/titles';
 import { interests, useInterests, useWatchTime, type Reaction } from '../store/interests';
+import CommentsPanel from '../components/CommentsPanel';
+import { useReviews } from '../api/reviews';
 import { library, useLibrary } from '../store/library';
 
 // kept across visits, like the feed itself
@@ -30,6 +32,7 @@ export default function ShortsPage() {
   const [ready, setReady] = useState(false);
   const [slow, setSlow] = useState(false);
   const [hint, setHint] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
 
   // like / dislike: shape what comes next (with recommendations on); a dislike also skips ahead
   const react = (s: Short, index: number, r: Reaction | undefined) => {
@@ -152,7 +155,7 @@ export default function ShortsPage() {
 
   const showSlides = ready && shorts.length > 0;
   return (
-    <main className="shorts-page">
+    <main className={`shorts-page ${commentsOpen && current ? 'with-comments' : ''}`}>
       <div className="shorts-feed" ref={feed}>
         {showSlides &&
           shorts.map((s, i) => (
@@ -166,6 +169,7 @@ export default function ShortsPage() {
               muted={muted}
               onToggleMute={() => setMuted((m) => !m)}
               onReact={(r) => react(s, i, r)}
+              onComments={() => setCommentsOpen((o) => !o)}
             />
           ))}
         {!showSlides && (
@@ -198,6 +202,9 @@ export default function ShortsPage() {
           <button className="btn small ghost" onClick={() => setHint(false)}>Not now</button>
         </div>
       )}
+      {commentsOpen && current && (
+        <CommentsPanel identifier={current.identifier} title={current.title} onClose={() => setCommentsOpen(false)} />
+      )}
       <div className="shorts-nav">
         <button className="btn icon" onClick={() => go(-1)} disabled={active === 0} aria-label="Previous (↑)">↑</button>
         <button className="btn icon" onClick={() => go(1)} disabled={active >= shorts.length - 1} aria-label="Next (↓)">↓</button>
@@ -207,7 +214,7 @@ export default function ShortsPage() {
 }
 
 function ShortSlide({
-  short, index, active, load, muted, onToggleMute, onReact,
+  short, index, active, load, muted, onToggleMute, onReact, onComments,
 }: {
   short: Short;
   index: number;
@@ -216,6 +223,7 @@ function ShortSlide({
   muted: boolean;
   onToggleMute: () => void;
   onReact: (r: Reaction | undefined) => void;
+  onComments: () => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [paused, setPaused] = useState(false);
@@ -226,6 +234,7 @@ function ShortSlide({
   const inList = useLibrary((s) => !!s.myList[short.identifier]);
   const reaction = useInterests().reactions[short.key];
   useWatchTime(ref, short.subjects, short.key);
+  const comments = useReviews(load ? short.identifier : undefined).reviews; // only for clips near the screen
 
   // play when on screen; count it as seen after a couple of seconds
   useEffect(() => {
@@ -330,6 +339,10 @@ function ShortSlide({
           <button className="short-action" onClick={onToggleMute} aria-label={muted ? 'Unmute (M)' : 'Mute (M)'}>
             <span>{muted ? '🔇' : '🔊'}</span>
             <small>{muted ? 'Muted' : 'Sound'}</small>
+          </button>
+          <button className="short-action" onClick={onComments} aria-label="Comments">
+            <span>💬</span>
+            <small>{comments ? comments.length : '…'}</small>
           </button>
           <Link className="short-action" to={`/title/${encodeURIComponent(short.identifier)}`} aria-label="Details">
             <span>ⓘ</span>

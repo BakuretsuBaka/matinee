@@ -5,6 +5,7 @@ import { useUpdateStatus } from '../updates';
 import { formatBytes, useDownloads } from '../api/downloads';
 import { hasBuiltInTmdbKey, testTmdbKey, tmdbSettings, useTmdbKey } from '../api/tmdb';
 import { dislikedTags, interests, topTags, useInterests } from '../store/interests';
+import { account, cleanError, useAccount } from '../api/account';
 
 function updateText(u?: UpdateStatus) {
   if (!u) return 'Updates are only available in the desktop app.';
@@ -21,6 +22,82 @@ function updateText(u?: UpdateStatus) {
 }
 
 const TMDB_SIGNUP = 'https://www.themoviedb.org/settings/api';
+const IA_SIGNUP = 'https://archive.org/account/signup';
+
+/** Log in to archive.org, so you can comment (post reviews) in Shorts. */
+function AccountCard() {
+  const me = useAccount();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  if (!account.available) return null;
+
+  const logIn = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await account.login(email, password);
+      setPassword('');
+    } catch (e) {
+      setError(cleanError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="settings-card">
+      <h2>archive.org account</h2>
+      {me.loggedIn ? (
+        <>
+          <div className="cache-row">
+            <span>
+              Logged in as <strong>{me.screenname}</strong>.
+              {!me.remembered && ' This computer has no keychain, so you’ll need to log in again after quitting Matinee.'}
+            </span>
+            <button className="btn ghost small" onClick={() => account.logout()}>Log out</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p>
+            Log in to comment on clips in Shorts. Comments are archive.org reviews, so they appear on archive.org
+            under your name too. Your password goes straight to archive.org and isn’t saved; Matinee keeps only the
+            access keys archive.org gives back, encrypted with your system keychain.
+          </p>
+          <form
+            className="login-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              logIn();
+            }}
+          >
+            <input type="email" placeholder="Email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input
+              type="password"
+              placeholder="Password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button className="btn primary" type="submit" disabled={busy || !email || !password}>
+              {busy ? 'Logging in…' : 'Log in'}
+            </button>
+          </form>
+          {error && <div className="status error">{error}</div>}
+          <p className="setting-hint">
+            No account?{' '}
+            <a className="link" href={IA_SIGNUP} onClick={(e) => { e.preventDefault(); window.native?.openExternal(IA_SIGNUP); }}>
+              Sign up at archive.org
+            </a>
+            .
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
 
 export default function SettingsPage() {
   const savedKey = useTmdbKey();
@@ -155,6 +232,8 @@ export default function SettingsPage() {
           </label>
         </section>
       )}
+
+      <AccountCard />
 
       <section className="settings-card">
         <h2>Recommendations</h2>

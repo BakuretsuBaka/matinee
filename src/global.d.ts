@@ -39,6 +39,18 @@ export interface DownloadRequest {
   video: { file: string; title: string; durationSec?: number; sizeBytes?: number; subtitles: { file: string; label: string; lang?: string }[] };
 }
 
+export interface AccountStatus {
+  loggedIn: boolean;
+  screenname?: string;
+  remembered: boolean; // false: kept only until the app quits (no system keychain)
+}
+
+export interface ReviewInput {
+  title?: string;
+  body: string;
+  stars?: number;
+}
+
 export interface UpdateStatus {
   state: 'disabled' | 'idle' | 'checking' | 'none' | 'downloading' | 'ready' | 'error';
   current: string;
@@ -75,6 +87,13 @@ declare global {
         readSubtitle: (key: string, index: number) => Promise<string>;
         streamStop: (identifier: string) => Promise<void>;
         onChange: (cb: (s: DownloadState) => void) => () => void;
+      };
+      account: {
+        status: () => Promise<AccountStatus>;
+        login: (email: string, password: string) => Promise<AccountStatus>;
+        logout: () => Promise<AccountStatus>;
+        review: (identifier: string, review: ReviewInput) => Promise<{ screenname: string; title: string; body: string; stars?: number }>;
+        onChange: (cb: (s: AccountStatus) => void) => () => void;
       };
       openExternal: (url: string) => Promise<void>;
     };
