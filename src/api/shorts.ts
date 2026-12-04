@@ -23,17 +23,23 @@ export const SHORTS_QUERY = `item_size:[* TO ${MAX_ITEM_BYTES}]`;
 const GENERAL_LANES = 3; // parallel random searches over everything, so one slow answer doesn't stall the feed
 const MAX_SECONDS = 10 * 60;
 const PAGE_ROWS = 20;
-const PER_ITEM = 2; // clips taken from one item (channel archives hold hundreds)
-const PER_CREATOR = 3; // clips from one uploader per app run, so a single account can't take over
+const PER_ITEM = 1; // one random clip per item, so the same upload never shows up twice
+const PER_CREATOR = 3; // clips from one uploader (or one title series) per app run, so nobody takes over
 const WORKERS = 8; // item checks running at once
 const BATCH = 10; // new clips per loadMoreShorts
 const SEARCH_TIMEOUT = 35_000; // the desktop app itself gives up after 30 s
 // archive.org only pages ~10,000 results deep, so each search jumps to a random page under that, sorted
 // a random way: every sort order exposes a different 10,000-item window of the ~2.8 million small videos
 const MAX_OFFSET = 9_900;
+// ...and most searches don't use those windows at all: they pick a random few days of uploads since 2008
+// (a few hundred to a few thousand small videos each), which reaches the whole archive evenly
+const DATE_SAMPLE_SHARE = 0.7;
+const DATE_WINDOW_DAYS = 4;
+const FIRST_UPLOAD = Date.UTC(2008, 0, 1);
 const SORTS: SortKey[] = ['week desc', 'downloads desc', 'downloads asc', 'addeddate desc', 'addeddate asc', 'identifier asc', 'identifier desc'];
-const CACHE_KEY = 'matinee.shorts.cache.v4'; // v4: any short video, not only social-media mirrors
+const CACHE_KEY = 'matinee.shorts.cache.v5'; // v5: date sampling, one clip per item
 const WATCHED_KEY = 'matinee.shorts.watched.v1';
+const WATCHED_ITEMS_KEY = 'matinee.shorts.watchedItems.v1';
 const WATCHED_MAX = 10_000;
 const CACHE_MAX = 30; // just enough for an instant start; fresh clips load right behind them
 const CACHE_MAX_AGE = 3 * 86_400_000;
@@ -97,18 +103,26 @@ function writeJson(key: string, value: unknown) {
 }
 
 const watched = new Set<string>(readJson<string[]>(WATCHED_KEY, []));
+// whole items too: a seen upload stays out even if it holds other clips or comes back under another file
+const watchedItems = new Set<string>(readJson<string[]>(WATCHED_ITEMS_KEY, []));
+watched.forEach((k) => watchedItems.add(k.slice(0, k.indexOf('/'))));
 
-/** Remember a clip as seen so it doesn't come back in later feeds. */
+/** Remember a clip (and its item) as seen so it doesn't come back in later feeds. */
 export function markWatched(key: string) {
-  if (watched.has(key)) return;
+  const item = key.slice(0, key.indexOf('/'));
+  if (watched.has(key) && watchedItems.has(item)) return;
   watched.add(key);
+  watchedItems.add(item);
   writeJson(WATCHED_KEY, [...watched].slice(-WATCHED_MAX));
+  writeJson(WATCHED_ITEMS_KEY, [...watchedItems].slice(-WATCHED_MAX));
 }
 
 function loadCache(): Short[] {
   const c = readJson<{ at: number; shorts: Short[] } | null>(CACHE_KEY, null);
   if (!c || Date.now() - c.at > CACHE_MAX_AGE) return [];
-  return shuffle(c.shorts.filter((s) => s?.video?.url && !watched.has(s.key) && !isUnwanted(s.key, s.subjects ?? [])));
+  return shuffle(
+    c.shorts.filter((s) => s?.video?.url && !watched.has(s.key) && !watchedItems.has(s.identifier) && !isUnwanted(s.key, s.subjects ?? [])),
+  );
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -140,24 +154,33 @@ function set(patch: Partial<FeedState>) {
   listeners.forEach((l) => l());
 }
 
-/** Uploader, or for nameless mirrors the identifier minus its trailing video number. */
-const creatorKey = (s: Short) =>
-  (s.creator || s.identifier.replace(/[-_]?\d{6,}$/, '')).toLowerCase().trim();
+/**
+ * Who a clip is "from", for the per-uploader cap: the uploader's name when there is one, else the item
+ * name minus its trailing number, plus the start of the title (catches series like "[PEAK] Show - part 7").
+ */
+const creatorKeys = (s: Short) => {
+  const who = (s.creator || s.identifier.replace(/[-_.]?\d{4,}$/, '')).toLowerCase().trim();
+  const series = s.title.toLowerCase().split(/\s[-–—|:]\s/)[0].split(/\s+/).slice(0, 3).join(' ');
+  return [`by:${who}`, `title:${series}`];
+};
 const perCreator = new Map<string, number>();
-cachedAtStart.forEach((s) => perCreator.set(creatorKey(s), (perCreator.get(creatorKey(s)) ?? 0) + 1));
+const countCreator = (s: Short) => creatorKeys(s).forEach((k) => perCreator.set(k, (perCreator.get(k) ?? 0) + 1));
+const creatorFull = (s: Short) => creatorKeys(s).some((k) => (perCreator.get(k) ?? 0) >= PER_CREATOR);
+cachedAtStart.forEach(countCreator);
 
 function add(clips: Short[]) {
   const fresh = clips.filter(
     (s) =>
       !seen.has(s.key) &&
       !watched.has(s.key) &&
+      !watchedItems.has(s.identifier) &&
       !isUnwanted(s.key, s.subjects) &&
-      (perCreator.get(creatorKey(s)) ?? 0) < PER_CREATOR,
+      !creatorFull(s),
   );
   if (!fresh.length) return 0;
   fresh.forEach((s) => {
     seen.add(s.key);
-    perCreator.set(creatorKey(s), (perCreator.get(creatorKey(s)) ?? 0) + 1);
+    countCreator(s);
   });
   set({ shorts: [...state.shorts, ...fresh] });
   saveCache();
@@ -167,6 +190,7 @@ function add(clips: Short[]) {
 interface Source {
   key: string;
   query: string;
+  general: boolean; // the everything-search: huge, so it can sample random upload dates
   weight: number; // how many items to take from it per round
   total?: number; // result count, learned from the first search
   misses: number; // searches in a row that turned up nothing new (small sources run dry)
@@ -178,11 +202,11 @@ interface Source {
 
 const sources = new Map<string, Source>();
 
-function source(query: string, weight: number, lane = 0) {
+function source(query: string, weight: number, lane = 0, general = false) {
   const key = `${lane}|${query}`;
   let s = sources.get(key);
   if (!s) {
-    s = { key, query, weight, misses: 0, done: false, queue: [] };
+    s = { key, query, general, weight, misses: 0, done: false, queue: [] };
     sources.set(key, s);
   }
   s.weight = weight;
@@ -196,16 +220,31 @@ function refill(s: Source): Promise<void> {
   if (!s.fetching) {
     s.fetching = (async () => {
       try {
-        const reach = Math.min(s.total ?? 400, MAX_OFFSET); // before we know the size, stay near the top
-        const page = 1 + randomInt(Math.max(1, Math.ceil(reach / PAGE_ROWS)));
         const sort = SORTS[randomInt(SORTS.length)];
-        const res = await withTimeout(search({ query: s.query, sort, rows: PAGE_ROWS, page }), SEARCH_TIMEOUT);
-        s.total = res.total;
-        const ids = shuffle(res.items.map((i) => i.identifier).filter((id) => !seenItems.has(id)));
+        let query = s.query;
+        let page: number;
+        if (s.general && Math.random() < DATE_SAMPLE_SHARE) {
+          // a random few days of uploads, in a random order
+          const from = FIRST_UPLOAD + Math.random() * (Date.now() - FIRST_UPLOAD - DATE_WINDOW_DAYS * 86_400_000);
+          const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+          query += ` AND addeddate:[${day(from)} TO ${day(from + DATE_WINDOW_DAYS * 86_400_000)}]`;
+          page = 1;
+        } else {
+          // a random page of a random sort order (the everything-search is far bigger than archive.org's
+          // ~10,000-result paging limit; for your tags, stay near the top until we know how many there are)
+          const reach = Math.min(s.total ?? (s.general ? MAX_OFFSET : 400), MAX_OFFSET);
+          page = 1 + randomInt(Math.max(1, Math.ceil(reach / PAGE_ROWS)));
+        }
+        const res = await withTimeout(search({ query, sort, rows: PAGE_ROWS, page }), SEARCH_TIMEOUT);
+        if (query === s.query) s.total = res.total;
+        const ids = shuffle(
+          res.items.map((i) => i.identifier).filter((id) => !seenItems.has(id) && !watchedItems.has(id)),
+        );
         ids.forEach((id) => seenItems.add(id));
         s.queue.push(...ids);
-        s.misses = ids.length ? 0 : s.misses + 1;
-        if (!res.total || s.misses >= 4) s.done = true;
+        // an empty date window or a page past the end isn't a sign the source has run dry
+        if (res.items.length) s.misses = ids.length ? 0 : s.misses + 1;
+        if ((query === s.query && !res.total) || s.misses >= 4) s.done = true;
         s.failedAt = undefined;
       } catch {
         s.failedAt = Date.now();
@@ -241,7 +280,7 @@ export function loadMoreShorts(): Promise<void> {
   loadingRun = (async () => {
     set({ loading: true, error: undefined });
     const tags = tagQuery(topTags(interests.get(), 5));
-    const general = Array.from({ length: GENERAL_LANES }, (_, lane) => source(SHORTS_QUERY, 1, lane));
+    const general = Array.from({ length: GENERAL_LANES }, (_, lane) => source(SHORTS_QUERY, 1, lane, true));
     // two lanes for your tags, each taking two turns: about 4 of every 7 clips match your interests
     const personal = tags ? [0, 1].map((lane) => source(`${SHORTS_QUERY} AND ${tags}`, 2, lane)) : [];
     const all = [...personal, ...general];
