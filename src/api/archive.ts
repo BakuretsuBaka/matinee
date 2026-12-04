@@ -26,7 +26,10 @@ export interface SearchPage {
   rows: number;
 }
 
-export type SortKey = 'week desc' | 'downloads desc' | 'year desc' | 'year asc' | 'titleSorter asc' | 'addeddate desc';
+export type SortKey =
+  | 'week desc' | 'downloads desc' | 'year desc' | 'year asc' | 'titleSorter asc' | 'addeddate desc'
+  // extra orders the Shorts feed uses to reach different parts of large result sets
+  | 'downloads asc' | 'addeddate asc' | 'identifier asc' | 'identifier desc';
 
 export const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'week desc', label: 'Trending' },

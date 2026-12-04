@@ -71,6 +71,11 @@ export default function ShortsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, current?.key]);
 
+  // always fetch fresh clips on open, even when last visit's leftovers fill the start of the feed
+  useEffect(() => {
+    loadMoreShorts();
+  }, []);
+
   // keep several clips ahead loaded (the first ones arrive one by one)
   useEffect(() => {
     if (active >= shorts.length - 5 && !loading && !done) loadMoreShorts();
@@ -233,7 +238,7 @@ function ShortSlide({
     }
     v.currentTime = 0;
     v.play().then(() => setPaused(false), () => setPaused(true));
-    const seen = setTimeout(() => markWatched(short.key), 2000);
+    const seen = setTimeout(() => markWatched(short.key), 600); // shown at all = don't show again
     return () => clearTimeout(seen);
   }, [active, short.key]);
 

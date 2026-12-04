@@ -14,7 +14,7 @@
 //  - clips you've already watched are left out.
 
 import { useSyncExternalStore } from 'react';
-import { getItem, search, type Video } from './archive';
+import { getItem, search, type SortKey, type Video } from './archive';
 import { interests, isUnwanted, tagQuery, topTags } from '../store/interests';
 
 const PLACES = ['collection:tiktoks', 'subject:shorts', 'subject:"youtube shorts"', 'subject:tiktok', 'subject:"vertical video"'];
@@ -24,15 +24,20 @@ const SOURCES = PLACES.map((p) => `${p} AND ${SMALL}`);
 /** The same places in one query, for the recommendations search (combined with your tags). */
 export const SHORTS_QUERY = `(${PLACES.join(' OR ')}) AND ${SMALL}`;
 const MAX_SECONDS = 10 * 60;
-const PAGE_ROWS = 15;
-const PER_ITEM = 25; // cap clips taken from one channel archive so it can't flood the feed
+const PAGE_ROWS = 20;
+const PER_ITEM = 2; // clips taken from one item (channel archives hold hundreds)
+const PER_CREATOR = 3; // clips from one uploader per app run, so a single account can't take over
 const WORKERS = 8; // item checks running at once
 const BATCH = 10; // new clips per loadMoreShorts
 const SEARCH_TIMEOUT = 35_000; // the desktop app itself gives up after 30 s
-const START_PAGES = 8; // start each search on a random early page, so every visit isn't the same feed
-const CACHE_KEY = 'matinee.shorts.cache.v2'; // v2: landscape clips allowed
+// archive.org only pages ~10,000 results deep, so each search jumps to a random page under that, sorted
+// a random way: every sort order exposes a different 10,000-item window of the 100,000+ clips
+const MAX_OFFSET = 9_900;
+const SORTS: SortKey[] = ['week desc', 'downloads desc', 'downloads asc', 'addeddate desc', 'addeddate asc', 'identifier asc', 'identifier desc'];
+const CACHE_KEY = 'matinee.shorts.cache.v3'; // v3: wider sampling
 const WATCHED_KEY = 'matinee.shorts.watched.v1';
-const CACHE_MAX = 150;
+const WATCHED_MAX = 10_000;
+const CACHE_MAX = 30; // just enough for an instant start; fresh clips load right behind them
 const CACHE_MAX_AGE = 3 * 86_400_000;
 
 export interface Short {
@@ -55,7 +60,7 @@ export const isLandscape = (v: Video) => !!(v.width && v.height && v.width > v.h
 
 async function shortsFromItem(identifier: string): Promise<Short[]> {
   const item = await getItem(identifier);
-  const clips = item.videos.filter(isShortVideo).slice(0, PER_ITEM);
+  const clips = shuffle(item.videos.filter(isShortVideo)).slice(0, PER_ITEM);
   return clips.map((video) => ({
     key: shortKey(identifier, video.file),
     identifier,
@@ -99,7 +104,7 @@ const watched = new Set<string>(readJson<string[]>(WATCHED_KEY, []));
 export function markWatched(key: string) {
   if (watched.has(key)) return;
   watched.add(key);
-  writeJson(WATCHED_KEY, [...watched].slice(-3000));
+  writeJson(WATCHED_KEY, [...watched].slice(-WATCHED_MAX));
 }
 
 function loadCache(): Short[] {
@@ -137,10 +142,25 @@ function set(patch: Partial<FeedState>) {
   listeners.forEach((l) => l());
 }
 
+/** Uploader, or for nameless mirrors the identifier minus its trailing video number. */
+const creatorKey = (s: Short) =>
+  (s.creator || s.identifier.replace(/[-_]?\d{6,}$/, '')).toLowerCase().trim();
+const perCreator = new Map<string, number>();
+cachedAtStart.forEach((s) => perCreator.set(creatorKey(s), (perCreator.get(creatorKey(s)) ?? 0) + 1));
+
 function add(clips: Short[]) {
-  const fresh = clips.filter((s) => !seen.has(s.key) && !watched.has(s.key) && !isUnwanted(s.key, s.subjects));
+  const fresh = clips.filter(
+    (s) =>
+      !seen.has(s.key) &&
+      !watched.has(s.key) &&
+      !isUnwanted(s.key, s.subjects) &&
+      (perCreator.get(creatorKey(s)) ?? 0) < PER_CREATOR,
+  );
   if (!fresh.length) return 0;
-  fresh.forEach((s) => seen.add(s.key));
+  fresh.forEach((s) => {
+    seen.add(s.key);
+    perCreator.set(creatorKey(s), (perCreator.get(creatorKey(s)) ?? 0) + 1);
+  });
   set({ shorts: [...state.shorts, ...fresh] });
   saveCache();
   return fresh.length;
@@ -149,8 +169,8 @@ function add(clips: Short[]) {
 interface Source {
   query: string;
   weight: number; // how many items to take from it per round
-  page: number;
-  wrapped: boolean; // started on a random page and has gone back to page 1
+  total?: number; // result count, learned from the first search
+  misses: number; // searches in a row that turned up nothing new (small sources run dry)
   done: boolean;
   queue: string[]; // item identifiers found but not checked yet
   fetching?: Promise<void>;
@@ -162,33 +182,32 @@ const sources = new Map<string, Source>();
 function source(query: string, weight: number) {
   let s = sources.get(query);
   if (!s) {
-    s = { query, weight, page: Math.floor(Math.random() * START_PAGES), wrapped: false, done: false, queue: [] };
+    s = { query, weight, misses: 0, done: false, queue: [] };
     sources.set(query, s);
   }
   s.weight = weight;
   return s;
 }
 
-/** Fetch the next search page of a source into its queue. */
+const randomInt = (n: number) => Math.floor(Math.random() * n);
+
+/** Fetch a random page (random sort order) of a source into its queue. */
 function refill(s: Source): Promise<void> {
   if (!s.fetching) {
     s.fetching = (async () => {
       try {
-        s.page += 1;
-        const res = await withTimeout(search({ query: s.query, sort: 'week desc', rows: PAGE_ROWS, page: s.page }), SEARCH_TIMEOUT);
-        const ids = res.items.map((i) => i.identifier).filter((id) => !seenItems.has(id));
+        const reach = Math.min(s.total ?? 400, MAX_OFFSET); // before we know the size, stay near the top
+        const page = 1 + randomInt(Math.max(1, Math.ceil(reach / PAGE_ROWS)));
+        const sort = SORTS[randomInt(SORTS.length)];
+        const res = await withTimeout(search({ query: s.query, sort, rows: PAGE_ROWS, page }), SEARCH_TIMEOUT);
+        s.total = res.total;
+        const ids = shuffle(res.items.map((i) => i.identifier).filter((id) => !seenItems.has(id)));
         ids.forEach((id) => seenItems.add(id));
         s.queue.push(...ids);
-        if (s.page * PAGE_ROWS >= res.total) {
-          // ran past the end: if we started part-way in, go back to the start once
-          if (!s.wrapped && s.page > 1) {
-            s.wrapped = true;
-            s.page = 0;
-          } else s.done = true;
-        }
+        s.misses = ids.length ? 0 : s.misses + 1;
+        if (!res.total || s.misses >= 4) s.done = true;
         s.failedAt = undefined;
       } catch {
-        s.page -= 1; // try this page again later
         s.failedAt = Date.now();
       } finally {
         s.fetching = undefined;
@@ -202,7 +221,7 @@ const usable = (s: Source) => !s.done && !(s.failedAt && Date.now() - s.failedAt
 
 /** Next item to check, taking from sources in weighted turns; refills queues as needed. */
 async function nextItem(order: Source[]): Promise<string | undefined> {
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     for (const s of order) if (s.queue.length) return s.queue.shift();
     const live = order.filter(usable);
     if (!live.length) return undefined;
