@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getItem, subtitleText, type ItemDetails } from '../api/archive';
-import { downloadKey, localVideoUrl, torrentStreamUrl, useDownloadMap, useDownloads } from '../api/downloads';
+import { downloadKey, downloadsApi, localVideoUrl, torrentStreamUrl, useDownloadMap, useDownloads } from '../api/downloads';
+import { androidFileUri, androidSubtitleUris, nativePlayer } from '../android/native';
+import { getPrefs } from '../store/prefs';
 import { useAsync } from '../hooks';
 import { library } from '../store/library';
 import { displayTitle } from '../api/titles';
@@ -17,7 +19,7 @@ async function loadItem(id: string): Promise<ItemDetails> {
   try {
     return await getItem(id);
   } catch (e) {
-    const state = await window.native?.downloads?.list().catch(() => undefined);
+    const state = await downloadsApi?.list().catch(() => undefined);
     const recs = state?.records.filter((r) => r.identifier === id && r.status === 'done') ?? [];
     if (!recs.length) throw e;
     return {
@@ -42,7 +44,7 @@ export default function WatchPage() {
   const { data: item, error } = useAsync(() => loadItem(id), [id]);
   const downloads = useDownloadMap();
   const dlState = useDownloads();
-  const downloadsLoaded = !!dlState || !window.native?.downloads; // pick the source only once we know
+  const downloadsLoaded = !!dlState || !downloadsApi; // pick the source only once we know
   const torrentEnabled = !!dlState && dlState.settings.torrentMode !== 'off';
   const videoRef = useRef<HTMLVideoElement>(null);
   const [chrome, setChrome] = useState(true);
@@ -64,7 +66,7 @@ export default function WatchPage() {
   const fileSubs = useMemo<FileSub[]>(
     () =>
       localDone
-        ? localDone.subtitles.map((s, i) => ({ label: s.label, lang: s.lang, text: () => window.native!.downloads.readSubtitle(localDone.key, i) }))
+        ? localDone.subtitles.map((s, i) => ({ label: s.label, lang: s.lang, text: () => downloadsApi!.readSubtitle(localDone.key, i) }))
         : (video?.subtitles ?? []).map((s) => ({ label: s.label, lang: s.lang, text: () => subtitleText(s.url) })),
     [video, localDone?.key], // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -72,8 +74,50 @@ export default function WatchPage() {
   const converted = useConverted(videoRef, video, localDone?.key, resumeAt, tracks.convert);
   const convertedRef = useRef(converted);
   convertedRef.current = converted;
+  // Android: formats the WebView can't play, and the dubs / subtitles of an uploaded original, play in the
+  // native (Media3) player instead, which stands in for the desktop app's converter
+  const nativeTag = video ? `${id}|${video.file}` : '';
+  const [nativeFor, setNativeFor] = useState<string>();
+  const nativeOn = !!nativePlayer && !!video && (!!video.transcode || nativeFor === nativeTag);
+  const nativeLaunched = useRef('');
+  const openNative = async (useSource: boolean) => {
+    if (!nativePlayer || !item || !video) return;
+    const tag = `${id}|${video.file}`;
+    nativeLaunched.current = tag;
+    setNativeFor(tag);
+    setPlayError(undefined);
+    const el = videoRef.current;
+    const startAt = el && el.currentTime > 1 ? el.currentTime : resumeAt;
+    el?.pause();
+    const file = localDone && !useSource ? androidFileUri(localDone.key) : undefined;
+    const subtitles = localDone
+      ? androidSubtitleUris(localDone.key).map((s) => ({ url: s.uri, lang: s.lang, label: s.label }))
+      : video.subtitles.map((s) => ({ url: s.url, lang: s.lang, label: s.label }));
+    const prefs = getPrefs();
+    try {
+      const r = await nativePlayer.play({
+        url: file ?? (useSource && video.source ? video.source : video.url),
+        title: displayTitle(item.title) + (item.videos.length > 1 ? ` — ${video.title}` : ''),
+        startAt,
+        audioLang: prefs.audioLang,
+        subLang: prefs.subLang,
+        subtitles,
+      });
+      if (r.duration > 0) library.saveProgress({ identifier: id, title: item.title, file: video.file, position: r.ended ? r.duration : r.position, duration: r.duration });
+      if (r.error) throw new Error(r.error);
+      if (r.ended && next) navigate(`/watch/${encodeURIComponent(id)}?f=${encodeURIComponent(next.file)}`, { replace: true });
+      else navigate(-1);
+    } catch (e) {
+      if (!video.transcode) setNativeFor(undefined);
+      setPlayError(`The Android player couldn't play this video: ${(e as Error).message}`);
+    }
+  };
+  useEffect(() => {
+    if (!nativePlayer || !video?.transcode || !downloadsLoaded || nativeLaunched.current === nativeTag) return;
+    void openNative(false);
+  }, [nativeTag, downloadsLoaded, item]); // eslint-disable-line react-hooks/exhaustive-deps
   const src =
-    video && downloadsLoaded
+    video && downloadsLoaded && !nativeOn
       ? converted.active
         ? converted.src
         : localDone
@@ -251,7 +295,13 @@ export default function WatchPage() {
           {item && displayTitle(item.title)}
           {item && item.videos.length > 1 && video && <span className="player-sub"> — {video.title}</span>}
         </div>
-        <TrackMenu tracks={tracks} className="btn ghost" converting={converted.active} />
+        {nativePlayer && video?.source && !nativeOn ? (
+          <button className="btn ghost" onClick={() => void openNative(true)} title="Play the original in the Android player, with its audio tracks and subtitles">
+            <Icon name="captions" /> Dub & subtitles
+          </button>
+        ) : (
+          <TrackMenu tracks={tracks} className="btn ghost" converting={converted.active} />
+        )}
         {viaTorrent && <span className="via-torrent" title="Streaming over BitTorrent">via BitTorrent</span>}
         {next && (
           <button className="btn" onClick={() => navigate(`/watch/${encodeURIComponent(id)}?f=${encodeURIComponent(next.file)}`, { replace: true })}>
@@ -260,7 +310,17 @@ export default function WatchPage() {
         )}
       </div>
       {converted.active && src && <ConvertedBar videoRef={videoRef} converted={converted} />}
-      {playError && <div className="player-error">{playError}</div>}
+      {nativeOn && !playError && <div className="player-error">Playing in the Android player…</div>}
+      {playError && (
+        <div className="player-error">
+          {playError}
+          {nativePlayer && video && (
+            <button className="btn" onClick={() => void openNative(!!video.source && !localDone)}>
+              <Icon name="play" /> {nativeOn ? 'Try again' : 'Try the Android player'}
+            </button>
+          )}
+        </div>
+      )}
       {notice && <div className="player-notice">{notice}</div>}
     </div>
   );

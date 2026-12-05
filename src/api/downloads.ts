@@ -1,15 +1,21 @@
-// Renderer side of offline downloads (the work happens in electron/downloads.cjs).
+// Renderer side of offline downloads (the work happens in electron/downloads.cjs, or on Android in
+// android/native.ts with the system's DownloadManager).
 import { useEffect, useMemo, useState } from 'react';
 import type { DownloadRecord, DownloadRequest, DownloadState } from '../global';
 import { getArtwork } from './artwork';
 import type { ItemDetails, Video } from './archive';
+import { androidDownloads, androidFileUrl } from '../android/native';
+import { isAndroid } from '../platform';
+
+/** The downloads backend: the desktop app's, Android's, or none (plain browser). */
+export const downloadsApi = window.native?.downloads ?? androidDownloads;
 
 let state: DownloadState | undefined;
 const listeners = new Set<(s: DownloadState) => void>();
 let subscribed = false;
 
 function ensureSubscribed() {
-  const d = window.native?.downloads;
+  const d = downloadsApi;
   if (!d || subscribed) return;
   subscribed = true;
   d.list().then(set);
@@ -42,7 +48,8 @@ export function useDownloadMap() {
   return useMemo(() => new Map((s?.records ?? []).map((r) => [r.key, r])), [s]);
 }
 
-export const localVideoUrl = (key: string) => `matinee-media://video/${encodeURIComponent(key)}`;
+export const localVideoUrl = (key: string) =>
+  isAndroid ? (androidFileUrl(key) ?? '') : `matinee-media://video/${encodeURIComponent(key)}`;
 /** Stream a file straight from the item's torrent (only works when BitTorrent is enabled in Settings). */
 export const torrentStreamUrl = (identifier: string, file: string) =>
   `matinee-media://torrent/${encodeURIComponent(identifier)}/${file.split('/').map(encodeURIComponent).join('/')}`;
@@ -63,7 +70,7 @@ export async function startDownload(item: ItemDetails, video: Video) {
       subtitles: video.subtitles.map((s) => ({ file: s.file, label: s.label, lang: s.lang })),
     },
   };
-  return window.native!.downloads.add(req);
+  return downloadsApi!.add(req);
 }
 
 export function formatBytes(n?: number) {

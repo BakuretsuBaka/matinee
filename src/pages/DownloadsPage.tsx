@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { thumbUrl } from '../api/archive';
-import { formatBytes, localPosterUrl, progressOf, useDownloads } from '../api/downloads';
+import { downloadsApi, formatBytes, localPosterUrl, progressOf, useDownloads } from '../api/downloads';
+import { isAndroid } from '../platform';
 import type { DownloadRecord } from '../global';
 import { formatDuration } from '../hooks';
 import Icon from '../components/Icon';
@@ -24,11 +25,11 @@ function statusLine(r: DownloadRecord) {
 }
 
 function Row({ r }: { r: DownloadRecord }) {
-  const d = window.native!.downloads;
+  const d = downloadsApi!;
   const [confirm, setConfirm] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
   const pct = Math.round(progressOf(r) * 100);
-  const poster = r.status === 'done' && !posterFailed ? localPosterUrl(r.identifier) : thumbUrl(r.identifier);
+  const poster = r.status === 'done' && !posterFailed && !isAndroid ? localPosterUrl(r.identifier) : thumbUrl(r.identifier);
   const watch = `/watch/${encodeURIComponent(r.identifier)}?f=${encodeURIComponent(r.file)}`;
   return (
     <li className={`dl-row ${r.status}`}>
@@ -49,7 +50,7 @@ function Row({ r }: { r: DownloadRecord }) {
       </div>
       <div className="dl-actions">
         {r.status === 'done' && <Link className="btn primary small" to={watch}><Icon name="play" size={16} /> Play</Link>}
-        {(r.status === 'downloading' || r.status === 'queued') && (
+        {(r.status === 'downloading' || r.status === 'queued') && !isAndroid && (
           <button className="btn ghost small" onClick={() => d.pause(r.key)}>Pause</button>
         )}
         {(r.status === 'paused' || r.status === 'error') && (
@@ -72,7 +73,7 @@ function Row({ r }: { r: DownloadRecord }) {
 
 export default function DownloadsPage() {
   const state = useDownloads();
-  if (!window.native?.downloads) return <main className="page"><div className="empty">Downloads are only available in the desktop app.</div></main>;
+  if (!downloadsApi) return <main className="page"><div className="empty">Downloads are only available in the desktop app.</div></main>;
   const records = state?.records ?? [];
   const inProgress = records.filter((r) => r.status !== 'done');
   const done = records.filter((r) => r.status === 'done');
@@ -84,8 +85,8 @@ export default function DownloadsPage() {
       <div className="page-head">
         <h1>Downloads</h1>
         <div className="row-actions">
-          <button className="btn ghost small" onClick={() => window.native!.downloads.openFolder()}>Open folder</button>
-          <Link className="btn ghost small" to="/settings">Download settings</Link>
+          {!isAndroid && <button className="btn ghost small" onClick={() => downloadsApi!.openFolder()}>Open folder</button>}
+          {!isAndroid && <Link className="btn ghost small" to="/settings">Download settings</Link>}
         </div>
       </div>
       <div className="result-count">

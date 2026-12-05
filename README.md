@@ -34,16 +34,23 @@ Runs on macOS (Intel + Apple Silicon), Windows, Linux and **Android**.
   the archive.org MP4 copy lacks, pick them from the player's track menu. Text and picture subtitles both work,
   and your language choice is remembered for other videos. Separate `.srt` files are shown as well.
 - Resumes where you left off, auto-advances to the next part, keyboard shortcuts (space/k, ←/→, f, m, Esc)
+- **TV remotes and gamepads:** the arrow keys / D-pad move between buttons and cards, OK or A opens, Back or B
+  goes back; shoulder buttons seek in the player. **TV mode** (Settings; on by itself on Android TV) makes
+  everything bigger for watching from the sofa. The Android app also shows up in the Android TV launcher.
 
 **Your stuff** (stored locally)
 - My List, Continue watching and a **History** page (grouped by day, searchable; can be paused or cleared
   in Settings)
 - **Comments**: read reviews on any item; sign in with an archive.org account (Settings) to post
+- **Favourites sync** (desktop, when signed in): My List and your archive.org "Favorites" list are kept the
+  same both ways; Matinee leaves books, audio and other non-video favourites alone. Can be turned off in Settings.
 - **Mature filter**, on by default: keeps porn and similar spam out of feeds, search and suggestions
 
-**Downloads** (desktop)
+**Downloads**
 - Title page → ⬇ Download, or per episode. Direct downloads resume after pauses and restarts; downloaded titles
   play from disk (with subtitles) with no internet.
+- On Android, downloads go through the system's download manager (they keep going in the background, with
+  progress in the notifications) into the app's own folder; Downloads is in the Browse menu.
 - Optional **BitTorrent** in Settings (off / fallback / prefer), using the `.torrent` archive.org publishes for
   each item (archive.org's servers are web seeds, so it works without other peers), plus **Seed downloaded
   files**. Torrents download sequentially, so a partial download plays from the start.
@@ -51,8 +58,10 @@ Runs on macOS (Intel + Apple Silicon), Windows, Linux and **Android**.
   switches to the same file over BitTorrent.
 
 **Artwork** with no setup, from Wikidata + Wikimedia Commons: films are matched by IMDb ID when the description
-links one, otherwise by exact title + year (±1); anything uncertain keeps the archive.org thumbnail.
-[TMDb](https://www.themoviedb.org) is used first when available (see below). Matches are cached locally.
+links one, otherwise by exact title + year (±1). [TMDb](https://www.themoviedb.org) is used first when available
+(see below). Matches are cached locally. For anything neither knows, the backdrop is a **still from the film
+itself**: archive.org's frame grabs pick a busy moment away from the credits, and the desktop app grabs that
+frame at full size with ffmpeg (elsewhere the small grab is shown blurred).
 
 ## Android
 
@@ -60,9 +69,11 @@ Every release includes an APK (`Matinee-<version>.apk`). On your phone, open the
 [latest release](https://github.com/BakuretsuBaka/matinee/releases/latest), download the `.apk` and allow
 installs from your browser when Android asks. The app checks for new releases and shows a banner to update.
 
-The phone layout has a bottom tab bar. Not available on Android yet: downloads, BitTorrent, the ffmpeg
-converter (so formats the phone can't play natively, and tracks from MKV originals, don't work) and posting
-comments.
+The phone layout has a bottom tab bar; on Android TV the app opens in TV mode and is driven with the remote.
+Formats the WebView can't play (MPEG-2, AVI, WMV, MKV, …) open in a full-screen native player (Media3 /
+ExoPlayer) instead of going through ffmpeg, and **Dub & subtitles** plays an uploaded original there so you
+can pick its audio track and subtitles. Not available on Android: BitTorrent, pausing downloads, favourites
+sync and posting comments (both need the desktop app's sign-in).
 
 The APK is a [Capacitor](https://capacitorjs.com) wrapper around the same web UI (`android/`,
 `capacitor.config.ts`). Every release is signed with the same key, so updates install over the old version and
@@ -136,10 +147,14 @@ a Developer ID certificate.
 | Playing through the converter; audio/subtitle track choice | `src/api/transcode.ts`, `src/api/tracks.ts` |
 | Artwork cache + sources (Wikidata/Commons, TMDb) | `src/api/artwork.ts`, `wikidata.ts`, `tmdb.ts` |
 | Android platform helpers and update check | `src/platform.ts`, `src/api/androidUpdate.ts` |
+| Android native player and downloads (JS side / Java side) | `src/android/native.ts`, `android/app/src/main/java/org/matinee/app/` |
+| TV remote / gamepad navigation and TV mode | `src/tv/remoteNav.ts` |
+| Frame-grab backdrops | `src/api/frames.ts` |
+| My List ↔ archive.org favourites sync | `src/api/favoritesSync.ts` |
 | Electron main process; network calls go through it, restricted to `*.archive.org` | `electron/main.cjs` |
 | Downloads, BitTorrent, seeding, `matinee-media://` local playback | `electron/downloads.cjs` |
 | ffmpeg conversion, track probing, subtitle export | `electron/transcode.cjs` |
-| archive.org sign-in and comments | `electron/account.cjs` |
+| archive.org sign-in, comments and favourites | `electron/account.cjs` |
 | Auto-updater | `electron/updater.cjs` |
 
 APIs used: `advancedsearch.php` (search), `/metadata/{id}` (files + details), `/services/img/{id}` (thumbnails),
@@ -147,13 +162,6 @@ APIs used: `advancedsearch.php` (search), `/metadata/{id}` (files + details), `/
 
 Debug helper: `MATINEE_ROUTE=/title/<id> MATINEE_SCREENSHOT=out.png npx electron .` opens a route,
 saves a screenshot after a few seconds and quits.
-
-## Roadmap ideas
-
-- Downloads and the ffmpeg converter on Android
-- Artwork for items TMDb and Wikidata don't know (frame grabs from `*.thumbs/`)
-- Gamepad / TV-remote (D-pad) navigation and a 10-foot UI mode
-- Syncing My List with archive.org favourites
 
 ---
 

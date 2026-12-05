@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { CHANNELS } from '../api/catalog';
-import { useDownloads } from '../api/downloads';
+import { downloadsApi, useDownloads } from '../api/downloads';
 import Icon from './Icon';
 
 export default function NavBar() {
@@ -94,7 +94,7 @@ export default function NavBar() {
         </div>
         <NavLink to="/shorts">Shorts</NavLink>
         <NavLink to="/my-list">My List</NavLink>
-        {window.native?.downloads && (
+        {downloadsApi && (
           <NavLink to="/downloads">
             Downloads{activeDownloads > 0 && <span className="nav-badge">{activeDownloads}</span>}
           </NavLink>

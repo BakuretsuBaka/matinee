@@ -16,6 +16,8 @@ import TrackMenu from '../components/TrackMenu';
 import { useCaptionTrack, useSubtitleCues, useTracks, type FileSub } from '../api/tracks';
 import Icon from '../components/Icon';
 import { openExternal } from '../platform';
+import { nativePlayer } from '../android/native';
+import { getPrefs } from '../store/prefs';
 
 export default function VideoPage() {
   const { id = '' } = useParams();
@@ -55,6 +57,39 @@ export default function VideoPage() {
   const cues = useSubtitleCues(tracks.sub, fileSubs, converted);
   useCaptionTrack(ref, cues, converted.offset, src, JSON.stringify(tracks.sub));
   useWatchTime(ref, sig, src);
+
+  // Android: formats the WebView can't play (or a video that fails in it), and the dubs / subtitles of an
+  // uploaded original, play in the native (Media3) player
+  const [webFailed, setWebFailed] = useState<string>();
+  const [nativeError, setNativeError] = useState<string>();
+  useEffect(() => {
+    setWebFailed(undefined);
+    setNativeError(undefined);
+  }, [id, video?.file]);
+  const nativeOnly = !!nativePlayer && !!video?.transcode;
+  const playNative = async (useSource: boolean) => {
+    if (!nativePlayer || !item || !video) return;
+    const el = ref.current;
+    const startAt = el && el.currentTime > 1 ? el.currentTime : resumeAt;
+    el?.pause();
+    setNativeError(undefined);
+    const prefs = getPrefs();
+    try {
+      const r = await nativePlayer.play({
+        url: useSource && video.source ? video.source : video.url,
+        title: displayTitle(item.title),
+        startAt,
+        audioLang: prefs.audioLang,
+        subLang: prefs.subLang,
+        subtitles: video.subtitles.map((s) => ({ url: s.url, lang: s.lang, label: s.label })),
+      });
+      if (r.duration > 0) library.saveProgress({ identifier: id, title: item.title, file: video.file, position: r.ended ? r.duration : r.position, duration: r.duration });
+      if (r.error) throw new Error(r.error);
+      if (el && r.position > 0 && !r.ended) el.currentTime = r.position;
+    } catch (e) {
+      setNativeError(`The Android player couldn't play this video: ${(e as Error).message}`);
+    }
+  };
 
   useEffect(() => {
     if (!item) return;
@@ -127,9 +162,18 @@ export default function VideoPage() {
     <main className="page watch-yt">
       <div className="yt-main">
         <div className="yt-player">
-          {video ? (
+          {video && (nativeOnly || webFailed) ? (
+            <div className="yt-noplay" style={{ backgroundImage: `linear-gradient(rgba(0,0,0,.6), rgba(0,0,0,.6)), url("${thumbUrl(id)}")`, backgroundSize: 'cover', backgroundPosition: 'center' }}>
+              {(nativeError ?? webFailed) && <p>{nativeError ?? webFailed}</p>}
+              <button className="btn primary" onClick={() => void playNative(!!video.source && !video.transcode)}>
+                <Icon name="play" /> {nativeOnly ? 'Play' : 'Try the Android player'}
+              </button>
+            </div>
+          ) : video ? (
             <>
-              <video ref={ref} key={src} src={src} className={converted.active ? 'converted' : undefined} poster={thumbUrl(id)} controls autoPlay playsInline />
+              <video
+                onError={nativePlayer ? () => setWebFailed('This video can’t be played here.') : undefined}
+                ref={ref} key={src} src={src} className={converted.active ? 'converted' : undefined} poster={thumbUrl(id)} controls autoPlay playsInline />
               {converted.active && <ConvertedBar videoRef={ref} converted={converted} />}
             </>
           ) : (
@@ -166,7 +210,13 @@ export default function VideoPage() {
             <button className="yt-pill" onClick={() => library.toggleMyList({ identifier: id, title: item.title, year: item.year })}>
               <Icon name="bookmark" filled={inList} /> {inList ? 'Saved' : 'Save'}
             </button>
-            <TrackMenu tracks={tracks} className="yt-pill" converting={converted.active} />
+            {nativePlayer && video?.source ? (
+              <button className="yt-pill" onClick={() => void playNative(true)} title="Play the original in the Android player, with its audio tracks and subtitles">
+                <Icon name="captions" /> Dub & subtitles
+              </button>
+            ) : (
+              <TrackMenu tracks={tracks} className="yt-pill" converting={converted.active} />
+            )}
             <button className="yt-pill" onClick={copyLink}><Icon name={copied ? 'check' : 'link'} /> {copied ? 'Copied' : 'Copy link'}</button>
             <Link className="yt-pill" to={`/title/${encodeURIComponent(id)}`}><Icon name="info" /> Details</Link>
           </div>

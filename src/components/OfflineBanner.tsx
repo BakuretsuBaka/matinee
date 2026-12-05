@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { downloadsApi } from '../api/downloads';
 import Icon from './Icon';
 
 /** Shown while the computer has no internet connection; downloads still play. */
@@ -18,7 +19,7 @@ export default function OfflineBanner() {
   return (
     <div className="offline-banner" role="status">
       <Icon name="wifiOff" size={16} />
-      You're offline.{window.native?.downloads && <> <Link className="link" to="/downloads">Your downloads</Link> still play.</>}
+      You're offline.{downloadsApi && <> <Link className="link" to="/downloads">Your downloads</Link> still play.</>}
     </div>
   );
 }

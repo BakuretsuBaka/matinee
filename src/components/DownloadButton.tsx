@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { ItemDetails, Video } from '../api/archive';
-import { downloadKey, progressOf, startDownload, useDownloadMap } from '../api/downloads';
+import { downloadKey, downloadsApi, progressOf, startDownload, useDownloadMap } from '../api/downloads';
+import { isAndroid } from '../platform';
 import Icon from './Icon';
 
 /** Download / progress / pause / resume control for one video. `compact` = icon-sized for episode rows. */
@@ -9,9 +10,9 @@ export default function DownloadButton({ item, video, compact }: { item: ItemDet
   const map = useDownloadMap();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  if (!window.native?.downloads) return null;
+  if (!downloadsApi) return null;
   const rec = map.get(downloadKey(item.identifier, video.file));
-  const d = window.native.downloads;
+  const d = downloadsApi;
 
   const start = async () => {
     setBusy(true);
@@ -40,9 +41,10 @@ export default function DownloadButton({ item, video, compact }: { item: ItemDet
       <Link className="btn dl-btn done" to="/downloads"><Icon name="check" /> Downloaded</Link>
     );
   } else if (rec.status === 'downloading' || rec.status === 'queued') {
-    label = rec.status === 'queued' ? (compact ? '…' : 'Queued') : compact ? `${pct}%` : <><Icon name="pause" /> {pct}%{rec.method === 'torrent' ? ' · torrent' : ''}</>;
-    title = 'Pause download';
-    onClick = () => d.pause(rec.key);
+    label = rec.status === 'queued' ? (compact ? '…' : 'Queued') : compact ? `${pct}%` : <>{!isAndroid && <Icon name="pause" />} {pct}%{rec.method === 'torrent' ? ' · torrent' : ''}</>;
+    // (Android's DownloadManager can't pause; the Downloads page can cancel)
+    title = isAndroid ? 'Downloading' : 'Pause download';
+    onClick = isAndroid ? undefined : () => d.pause(rec.key);
   } else {
     label = compact ? (
       <Icon name={rec.status === 'error' ? 'retry' : 'play'} size={16} />

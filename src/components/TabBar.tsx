@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { CHANNELS } from '../api/catalog';
+import { downloadsApi } from '../api/downloads';
 import Icon from './Icon';
 
 export default function TabBar() {
@@ -15,6 +16,7 @@ export default function TabBar() {
         <div className="browse-sheet" onClick={() => setBrowse(false)}>
           <div className="browse-sheet-body" onClick={(e) => e.stopPropagation()} role="menu">
             <div className="browse-sheet-head">Browse</div>
+            {downloadsApi && <Link role="menuitem" to="/downloads">Downloads</Link>}
             {CHANNELS.map((c) => (
               <Link key={c.slug} role="menuitem" to={`/browse/${c.slug}`}>{c.title}</Link>
             ))}
