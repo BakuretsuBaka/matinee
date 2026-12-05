@@ -10,6 +10,10 @@ export interface Prefs {
   audioLang?: string;
   /** Language of the subtitles you last picked, or "off". */
   subLang?: string;
+  /** Keep My List the same as the archive.org account's Favorites list (when logged in). Default on. */
+  syncFavorites?: boolean;
+  /** 10-foot UI for TVs: bigger everything, moved around with arrow keys / remote / gamepad. */
+  tvMode?: boolean;
 }
 
 const KEY = 'matinee.prefs.v1';

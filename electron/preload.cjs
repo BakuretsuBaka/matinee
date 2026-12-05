@@ -45,6 +45,9 @@ contextBridge.exposeInMainWorld('native', {
     login: (email, password) => ipcRenderer.invoke('account:login', email, password),
     logout: () => ipcRenderer.invoke('account:logout'),
     review: (identifier, review) => ipcRenderer.invoke('account:review', identifier, review),
+    favorites: () => ipcRenderer.invoke('favorites:list'),
+    addFavorite: (identifier) => ipcRenderer.invoke('favorites:add', identifier),
+    removeFavorite: (identifier) => ipcRenderer.invoke('favorites:remove', identifier),
     onChange: (cb) => {
       const listener = (_e, s) => cb(s);
       ipcRenderer.on('account:changed', listener);

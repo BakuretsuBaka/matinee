@@ -121,6 +121,10 @@ declare global {
         login: (email: string, password: string) => Promise<AccountStatus>;
         logout: () => Promise<AccountStatus>;
         review: (identifier: string, review: ReviewInput) => Promise<{ screenname: string; title: string; body: string; stars?: number }>;
+        /** The account's archive.org "Favorites" list (made, private, if it doesn't exist). */
+        favorites: () => Promise<{ name: string; identifiers: string[] }>;
+        addFavorite: (identifier: string) => Promise<void>;
+        removeFavorite: (identifier: string) => Promise<void>;
         onChange: (cb: (s: AccountStatus) => void) => () => void;
       };
       openExternal: (url: string) => Promise<void>;

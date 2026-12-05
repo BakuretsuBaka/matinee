@@ -37,6 +37,9 @@ interface LibraryState {
 
 const HISTORY_MAX = 1000;
 
+/** Told about each My List change you make here, so it can be copied to archive.org (api/favoritesSync.ts). */
+let myListHook: ((identifier: string, added: boolean) => void) | undefined;
+
 const KEY = 'matinee.library.v1';
 const listeners = new Set<() => void>();
 
@@ -67,9 +70,24 @@ export const library = {
 
   toggleMyList(item: Omit<SavedItem, 'addedAt'>) {
     const myList = { ...state.myList };
-    if (myList[item.identifier]) delete myList[item.identifier];
-    else myList[item.identifier] = { ...item, addedAt: Date.now() };
+    const added = !myList[item.identifier];
+    if (added) myList[item.identifier] = { ...item, addedAt: Date.now() };
+    else delete myList[item.identifier];
     commit({ ...state, myList });
+    myListHook?.(item.identifier, added);
+  },
+
+  /** Changes that came from archive.org (not passed back to the hook). */
+  applyMyList(add: SavedItem[], remove: string[]) {
+    if (!add.length && !remove.length) return;
+    const myList = { ...state.myList };
+    for (const id of remove) delete myList[id];
+    for (const item of add) myList[item.identifier] ??= item;
+    commit({ ...state, myList });
+  },
+
+  onMyListChange(fn: typeof myListHook) {
+    myListHook = fn;
   },
 
   saveProgress(p: Omit<Progress, 'updatedAt'>) {

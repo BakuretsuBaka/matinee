@@ -7,13 +7,18 @@
 // only kept in memory until Matinee quits.
 //
 // The renderer never sees the keys: it only learns the screen name, and asks this process to post.
+//
+// My List syncs with a list called "Favorites" in the account's archive.org lists (the user lists service
+// archive.org's own site uses, /services/users/me/lists). If there's no such list, a private one is made.
 const { app, ipcMain, net, safeStorage, BrowserWindow } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const LOGIN_URL = 'https://archive.org/services/xauthn/?op=login';
 const REVIEWS_URL = 'https://archive.org/services/reviews.php';
+const LISTS_URL = 'https://archive.org/services/users/me/lists';
 const IDENTIFIER = /^[A-Za-z0-9._-]{1,100}$/;
+const FAVORITES = /^\s*favou?rites\s*$/i;
 
 /** @type {{ screenname: string, access: string, secret: string } | undefined} */
 let account;
@@ -91,6 +96,7 @@ async function login(email, password) {
 
 function logout() {
   account = undefined;
+  favorites = undefined;
   save();
   broadcast();
   return status();
@@ -123,12 +129,77 @@ async function postReview(identifier, review) {
   return { screenname: account.screenname, title: payload.title, body: payload.body, stars: payload.stars };
 }
 
+// ---------- Favorites list (My List sync) ----------
+
+/** @type {{ id: string|number, name: string, members: Map<string, string|number> } | undefined} */
+let favorites;
+
+async function lists(suffix = '', init = {}) {
+  if (!account) throw new Error('Log in to your archive.org account in Settings first.');
+  const res = await net.fetch(LISTS_URL + suffix, {
+    ...init,
+    headers: {
+      Authorization: `LOW ${account.access}:${account.secret}`,
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    signal: AbortSignal.timeout(30_000),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (res.status === 401 || res.status === 403 || j.error === 'Unauthorized') {
+    throw new Error('archive.org didn’t accept your login for your lists. Try logging out and in again in Settings.');
+  }
+  if (!res.ok || j.success === false) {
+    throw new Error(`archive.org couldn’t ${init.method === 'DELETE' ? 'update' : 'read'} your Favorites list (${j.error || `HTTP ${res.status}`}).`);
+  }
+  return j.value;
+}
+
+/** The account's Favorites list (made if missing), with its members. */
+async function favoritesList() {
+  const all = (await lists()) ?? [];
+  let list = all.find((l) => FAVORITES.test(String(l.list_name ?? '')));
+  if (!list) {
+    list = await lists('', {
+      method: 'POST',
+      body: JSON.stringify({ list_name: 'Favorites', description: 'Saved in Matinee', is_private: true }),
+    });
+  }
+  if (!Array.isArray(list?.members)) list = await lists(`/${encodeURIComponent(list.id)}`);
+  favorites = {
+    id: list.id,
+    name: list.list_name,
+    members: new Map((list.members ?? []).filter((m) => m.identifier).map((m) => [m.identifier, m.member_id])),
+  };
+  return { name: favorites.name, identifiers: [...favorites.members.keys()] };
+}
+
+async function favoritesAdd(identifier) {
+  if (!IDENTIFIER.test(String(identifier))) throw new Error('Invalid item.');
+  if (!favorites) await favoritesList();
+  if (favorites.members.has(identifier)) return;
+  const member = await lists(`/${encodeURIComponent(favorites.id)}/members`, { method: 'POST', body: JSON.stringify({ identifier }) });
+  if (member?.member_id != null) favorites.members.set(identifier, member.member_id);
+  else await favoritesList(); // learn the new member's id
+}
+
+async function favoritesRemove(identifier) {
+  if (!IDENTIFIER.test(String(identifier))) throw new Error('Invalid item.');
+  if (!favorites) await favoritesList();
+  const memberId = favorites.members.get(identifier);
+  if (memberId == null) return;
+  await lists(`/${encodeURIComponent(favorites.id)}/members/${encodeURIComponent(memberId)}`, { method: 'DELETE' });
+  favorites.members.delete(identifier);
+}
+
 function initAccount() {
   load();
   ipcMain.handle('account:status', () => status());
   ipcMain.handle('account:login', (_e, email, password) => login(email, password));
   ipcMain.handle('account:logout', () => logout());
   ipcMain.handle('account:review', (_e, identifier, review) => postReview(identifier, review));
+  ipcMain.handle('favorites:list', () => favoritesList());
+  ipcMain.handle('favorites:add', (_e, identifier) => favoritesAdd(identifier));
+  ipcMain.handle('favorites:remove', (_e, identifier) => favoritesRemove(identifier));
 }
 
 module.exports = { initAccount };

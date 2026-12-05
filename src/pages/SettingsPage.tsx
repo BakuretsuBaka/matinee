@@ -10,6 +10,7 @@ import { setPref, usePrefs } from '../store/prefs';
 import { library, useLibrary } from '../store/library';
 import { Link } from 'react-router-dom';
 import { account, cleanError, useAccount } from '../api/account';
+import { syncNow, useFavoritesSync } from '../api/favoritesSync';
 import Icon from '../components/Icon';
 import { APP_VERSION, isAndroid, openExternal } from '../platform';
 import { useAndroidUpdate } from '../api/androidUpdate';
@@ -98,6 +99,58 @@ function ContentCard() {
   );
 }
 
+function timeAgo(t?: number) {
+  if (!t) return '';
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  return new Date(t).toLocaleString();
+}
+
+/** My List <-> archive.org Favorites. */
+function FavoritesSyncRow() {
+  const prefs = usePrefs();
+  const sync = useFavoritesSync();
+  const on = prefs.syncFavorites !== false;
+  return (
+    <>
+      <label className="setting-row">
+        <div>
+          <div className="setting-label">Sync My List with archive.org Favorites</div>
+          <div className="setting-hint">
+            Keeps My List the same as the Favorites list on your archive.org account (Matinee makes a private one if
+            you don’t have it), so it follows you to archive.org and other computers. Books, audio and other
+            non-video items in it are left alone.
+          </div>
+        </div>
+        <input
+          type="checkbox"
+          className="toggle"
+          checked={on}
+          onChange={(e) => {
+            setPref('syncFavorites', e.target.checked);
+            if (e.target.checked) void syncNow();
+          }}
+        />
+      </label>
+      {on && (
+        <div className="cache-row">
+          <span>
+            {sync.state === 'syncing'
+              ? 'Syncing…'
+              : sync.state === 'error'
+                ? <span className="status error">{sync.error}</span>
+                : sync.at
+                  ? `Synced ${timeAgo(sync.at)}${sync.listName ? ` with “${sync.listName}”` : ''} · ${sync.count ?? 0} item${sync.count === 1 ? '' : 's'}`
+                  : 'Not synced yet.'}
+          </span>
+          <button className="btn ghost small" disabled={sync.state === 'syncing'} onClick={() => void syncNow()}>Sync now</button>
+        </div>
+      )}
+    </>
+  );
+}
+
 /** Log in to archive.org, so you can comment (post reviews) in Shorts. */
 function AccountCard() {
   const me = useAccount();
@@ -132,11 +185,12 @@ function AccountCard() {
             </span>
             <button className="btn ghost small" onClick={() => account.logout()}>Log out</button>
           </div>
+          <FavoritesSyncRow />
         </>
       ) : (
         <>
           <p>
-            Log in to comment on clips in Shorts. Comments are archive.org reviews, so they appear on archive.org
+            Log in to comment on clips in Shorts and to sync My List with your archive.org Favorites. Comments are archive.org reviews, so they appear on archive.org
             under your name too. Your password goes straight to archive.org and isn’t saved; Matinee keeps only the
             access keys archive.org gives back, encrypted with your system keychain.
           </p>
