@@ -46,8 +46,10 @@ export default function VideoPage() {
   useWatchTime(ref, sig, src);
 
   useEffect(() => {
-    if (item) document.title = `${displayTitle(item.title)} · Matinee`;
-  }, [item]);
+    if (!item) return;
+    document.title = `${displayTitle(item.title)} · Matinee`;
+    library.addHistory({ identifier: id, title: item.title, creator: item.creator, kind: 'video' });
+  }, [item]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setMoreText(false);
@@ -131,12 +133,14 @@ export default function VideoPage() {
         <div className="yt-row">
           <div className="yt-channel">
             {item.creator ? (
-              <Link to={`/search?q=${encodeURIComponent(item.creator)}`} className="yt-avatar" title={`More from ${item.creator}`}>
+              <Link to={`/creator/${encodeURIComponent(item.creator)}`} className="yt-avatar" title={`More from ${item.creator}`}>
                 {item.creator.trim()[0]?.toUpperCase()}
               </Link>
             ) : null}
             <div>
-              <div className="yt-creator">{item.creator ?? 'Unknown uploader'}</div>
+              <div className="yt-creator">
+                {item.creator ? <Link to={`/creator/${encodeURIComponent(item.creator)}`}>{item.creator}</Link> : 'Unknown uploader'}
+              </div>
               <div className="video-by">
                 {views != null ? formatViews(views) : ''}
                 {date ? `${views != null ? ' · ' : ''}${timeAgo(date)}` : ''}

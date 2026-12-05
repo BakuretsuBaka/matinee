@@ -88,7 +88,7 @@ export default function VideosPage() {
             this feed adapts to what you watch (it learns on this computer only).
           </p>
         )}
-        <VideoGrid key={String(personal)} load={load} />
+        <VideoGrid key={String(personal)} load={load} feed />
       </div>
     </main>
   );
@@ -106,7 +106,8 @@ function Guide({ tags }: { tags: { key: string; label: string }[] }) {
       <hr />
       <div className="yt-guide-head">You</div>
       <NavLink to="/my-list"><Icon name="bookmark" size={20} />Saved{saved ? <em>{saved}</em> : null}</NavLink>
-      <Link to="/tv"><Icon name="history" size={20} />Continue watching{watching ? <em>{watching}</em> : null}</Link>
+      <NavLink to="/history"><Icon name="history" size={20} />History</NavLink>
+      <Link to="/tv"><Icon name="play" size={20} />Continue watching{watching ? <em>{watching}</em> : null}</Link>
       <NavLink to="/settings"><Icon name="settings" size={20} />Settings</NavLink>
       {tags.length > 0 && (
         <>
@@ -148,8 +149,12 @@ function ShortsShelf() {
   );
 }
 
-/** Grid of 16:9 video cards that loads more as you scroll. */
-function VideoGrid({ load }: { load: (page: number) => Promise<SearchItem[]> }) {
+/**
+ * Grid of 16:9 video cards that loads more as you scroll.
+ * @param feed the For you feed: leaves out what you've already seen or are watching, adds a Shorts shelf and
+ *   counts what's on screen as impressions
+ */
+export function VideoGrid({ load, feed = false }: { load: (page: number) => Promise<SearchItem[]>; feed?: boolean }) {
   const [items, setItems] = useState<SearchItem[]>([]);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -171,7 +176,9 @@ function VideoGrid({ load }: { load: (page: number) => Promise<SearchItem[]> }) 
           return [
             ...prev,
             ...got.filter(
-              (i) => !seen.has(i.identifier) && !wornOut(i.identifier) && !progress[i.identifier] && !isUnwanted(i.identifier, itemSignals(i)),
+              (i) =>
+                !seen.has(i.identifier) &&
+                !(feed && (wornOut(i.identifier) || progress[i.identifier] || isUnwanted(i.identifier, itemSignals(i)))),
             ),
           ];
         });
@@ -181,7 +188,7 @@ function VideoGrid({ load }: { load: (page: number) => Promise<SearchItem[]> }) 
     return () => {
       alive = false;
     };
-  }, [load, page, attempt]);
+  }, [load, page, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = sentinel.current;
@@ -196,8 +203,8 @@ function VideoGrid({ load }: { load: (page: number) => Promise<SearchItem[]> }) 
       <div className="video-grid">
         {items.map((it, i) => (
           <Fragment key={it.identifier}>
-            {i === SHELF_AFTER && <ShortsShelf />}
-            <VideoCard item={it} track />
+            {feed && i === SHELF_AFTER && <ShortsShelf />}
+            <VideoCard item={it} track={feed} />
           </Fragment>
         ))}
         {loading && Array.from({ length: 8 }, (_, i) => <div key={`s${i}`} className="video-card skeleton-card"><div className="video-thumb skeleton" /></div>)}

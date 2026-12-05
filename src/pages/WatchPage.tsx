@@ -220,8 +220,10 @@ export default function WatchPage() {
   }, []);
 
   useEffect(() => {
-    if (item) document.title = `${displayTitle(item.title)} · Matinee`;
-  }, [item]);
+    if (!item) return;
+    document.title = `${displayTitle(item.title)} · Matinee`;
+    library.addHistory({ identifier: id, title: item.title, creator: item.creator, kind: 'film' });
+  }, [item]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // On-device recommendations (opt-in): credit playing time to this item's tags.
   useWatchTime(videoRef, item && signals(item.subjects, item.creator, item.collections), src);

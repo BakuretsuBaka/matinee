@@ -6,6 +6,8 @@
 // All requests go through the Electron main process (window.native) because not every
 // endpoint sends CORS headers.
 
+import { getPrefs } from '../store/prefs';
+
 const IA = 'https://archive.org';
 
 export interface SearchItem {
@@ -94,9 +96,21 @@ export interface SearchOptions {
   page?: number;
 }
 
-/** Always restrict to video items and hide stream-only / access-restricted ones. */
+// Words that mark porn and similar spam uploads (popular on archive.org, unwanted in a film app). Kept to
+// words that rarely appear in anything else, so classics like "Sex Hygiene" (1942) still show.
+const MATURE_WORDS = ['porn', 'porno', 'xxx', 'nsfw', 'onlyfans', 'hentai', 'erotic', 'erotica', 'nude', 'nudes', 'naked', 'fetish', 'twerk', 'sexy', 'lingerie', 'camgirl', 'stripper', 'boobs', 'milf', '18+'];
+const MATURE_RE = new RegExp(`(^|[^a-z0-9])(${MATURE_WORDS.map((w) => w.replace(/\+/g, '\\+')).join('|')})($|[^a-z0-9])`, 'i');
+const MATURE_QUERY = MATURE_WORDS.filter((w) => /^[a-z]+$/.test(w)).join(' OR ');
+
+/** Looks like porn/spam judging by its title, tags and collections. */
+export function isMature(i: { title?: string; subject?: string[]; collection?: string[] }) {
+  return MATURE_RE.test([i.title, ...(i.subject ?? []), ...(i.collection ?? [])].join(' | '));
+}
+
+/** Always restrict to video items and hide stream-only / access-restricted ones (and mature ones, if set). */
 export function scopedQuery(q: string) {
-  return `(${q}) AND mediatype:movies AND -collection:stream_only AND -access-restricted-item:true`;
+  const mature = getPrefs().hideMature ? ` AND -subject:(${MATURE_QUERY}) AND -title:(${MATURE_QUERY})` : '';
+  return `(${q}) AND mediatype:movies AND -collection:stream_only AND -access-restricted-item:true${mature}`;
 }
 
 export function search({ query, sort = 'downloads desc', rows = 30, page = 1 }: SearchOptions): Promise<SearchPage> {
@@ -106,7 +120,8 @@ export function search({ query, sort = 'downloads desc', rows = 30, page = 1 }: 
   const url = `${IA}/advancedsearch.php?${params}`;
   return cached(url, async () => {
     const data = await getJson<{ response: { numFound: number; docs: Record<string, unknown>[] } }>(url);
-    return { items: data.response.docs.map(normalizeDoc), total: data.response.numFound, page, rows };
+    const items = data.response.docs.map(normalizeDoc);
+    return { items: getPrefs().hideMature ? items.filter((i) => !isMature(i)) : items, total: data.response.numFound, page, rows };
   });
 }
 

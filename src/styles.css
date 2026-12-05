@@ -521,3 +521,28 @@ span.yt-pill button { display: inline-flex; align-items: center; gap: 6px; }
 /* loading placeholders for 16:9 cards shimmer like the posters do */
 .video-thumb.skeleton, .yt-player.skeleton { background: linear-gradient(90deg, #17171e 0%, #22222b 50%, #17171e 100%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
 .video-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+
+/* ---------- History & creator pages ---------- */
+.history-page { max-width: 1000px; }
+.history-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.search.small { width: 220px; margin-left: 0; }
+.btn.ghost.danger { background: transparent; border-color: #b3261e; color: #ff8a80; }
+.history-day { margin-bottom: 28px; }
+.history-day h2 { font-size: 18px; margin: 0 0 12px; }
+.history-row { display: flex; align-items: flex-start; gap: 8px; border-radius: 12px; padding: 6px; }
+.history-row:hover { background: rgba(255,255,255,.04); }
+.history-link { flex: 1; min-width: 0; display: flex; gap: 16px; color: inherit; text-decoration: none; }
+.history-link .video-thumb { position: relative; width: 246px; flex: none; }
+.history-link .video-meta { min-width: 0; padding-top: 2px; }
+.history-link .video-title { font-size: 16px; }
+.progress-line { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent); border-radius: 0 2px 2px 0; }
+.history-row .icon-btn { opacity: 0; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--fg); cursor: pointer; }
+.history-row:hover .icon-btn, .history-row .icon-btn:focus-visible { opacity: 1; }
+.history-row .icon-btn:hover { background: rgba(255,255,255,.1); }
+@media (max-width: 700px) { .history-link .video-thumb { width: 160px; } }
+
+.creator-head { display: flex; align-items: center; gap: 20px; margin: 8px 0 22px; }
+.creator-head h1 { margin: 0 0 4px; font-size: 30px; }
+.yt-avatar.large { width: 88px; height: 88px; font-size: 38px; }
+.yt-creator a { color: inherit; text-decoration: none; }
+.yt-creator a:hover { text-decoration: underline; }

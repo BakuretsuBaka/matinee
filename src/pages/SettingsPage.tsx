@@ -6,6 +6,9 @@ import { formatBytes, useDownloads } from '../api/downloads';
 import { hasBuiltInTmdbKey, testTmdbKey, tmdbSettings, useTmdbKey } from '../api/tmdb';
 import { dislikedTags, interests, topTags, useInterests } from '../store/interests';
 import { setStartPage, useStartPage, type StartPage } from '../store/startPage';
+import { setPref, usePrefs } from '../store/prefs';
+import { library, useLibrary } from '../store/library';
+import { Link } from 'react-router-dom';
 import { account, cleanError, useAccount } from '../api/account';
 import Icon from '../components/Icon';
 
@@ -25,6 +28,43 @@ function updateText(u?: UpdateStatus) {
 
 const TMDB_SIGNUP = 'https://www.themoviedb.org/settings/api';
 const IA_SIGNUP = 'https://archive.org/account/signup';
+
+/** Mature-content filter and watch history. */
+function ContentCard() {
+  const prefs = usePrefs();
+  const historyCount = useLibrary((s) => Object.keys(s.history).length);
+  return (
+    <section className="settings-card">
+      <h2>Content &amp; history</h2>
+      <label className="setting-row">
+        <div>
+          <div className="setting-label">Hide mature content</div>
+          <div className="setting-hint">
+            archive.org lets anyone upload, and some of its most-viewed videos are porn or spam. This leaves out
+            anything whose title, tags or collection mark it as such, everywhere in the app.
+          </div>
+        </div>
+        <input type="checkbox" className="toggle" checked={prefs.hideMature} onChange={(e) => setPref('hideMature', e.target.checked)} />
+      </label>
+      <label className="setting-row">
+        <div>
+          <div className="setting-label">Keep watch history</div>
+          <div className="setting-hint">
+            Lists what you open on the <Link className="link" to="/history">History</Link> page ({historyCount} item{historyCount === 1 ? '' : 's'}), on this
+            computer only. Doesn't affect Continue watching or recommendations.
+          </div>
+        </div>
+        <input type="checkbox" className="toggle" checked={prefs.keepHistory} onChange={(e) => setPref('keepHistory', e.target.checked)} />
+      </label>
+      {historyCount > 0 && (
+        <div className="setting-row">
+          <div className="setting-hint">Remove every entry from History.</div>
+          <button className="btn ghost" onClick={() => library.clearHistory()}>Clear history</button>
+        </div>
+      )}
+    </section>
+  );
+}
 
 /** Log in to archive.org, so you can comment (post reviews) in Shorts. */
 function AccountCard() {
@@ -149,6 +189,8 @@ export default function SettingsPage() {
           </select>
         </div>
       </section>
+
+      <ContentCard />
 
       <section className="settings-card">
         <h2>Artwork</h2>

@@ -125,6 +125,7 @@ export default function NavBar() {
           <kbd title="Press / to search">/</kbd>
         )}
       </label>
+      <NavLink to="/history" className="settings-link" title="History" aria-label="History"><Icon name="history" size={22} /></NavLink>
       <NavLink to="/settings" className="settings-link" title="Settings" aria-label="Settings"><Icon name="settings" size={22} /></NavLink>
     </header>
   );
