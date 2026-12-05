@@ -79,41 +79,78 @@ async function inputFor(src) {
 
 // ---------- conversion ----------
 
-const running = new Map(); // source → { start, proc }: one conversion per video, a seek replaces it
+// src → { start, opts, proc, job, cues }: one conversion per video, a seek or a track change replaces it
+const running = new Map();
+// job id (chosen by the player) → that conversion's subtitle text so far, per exported track
+const jobs = new Map();
 
 function killAll() {
   for (const r of running.values()) r.proc.kill('SIGKILL');
   running.clear();
 }
 
-/** A streaming MP4 Response converted from `src` (https URL on archive.org, or local path), from `start` s. */
-async function transcodeResponse(src, start) {
+const int = (v) => (v == null || v === '' || !Number.isInteger(Number(v)) || Number(v) < 0 ? undefined : Number(v));
+
+/**
+ * A streaming MP4 Response converted from `src` (https URL on archive.org, or local path), from `start` s.
+ * opts.audio: which audio track (0 = first); opts.burn: a picture-based subtitle track (DVD/Blu-ray) to draw
+ * into the picture; opts.subs: text subtitle tracks to export as WebVTT alongside, collected under opts.job
+ * for the player to fetch (media:cues). Their times count from `start`, like the stream's.
+ */
+async function transcodeResponse(src, start, opts = {}) {
   const bin = ffmpegPath();
   if (!bin) return new Response('ffmpeg is missing from this build', { status: 501 });
   const input = await inputFor(src);
-  // a seek: stop converting from the old position (a repeat request for the same start keeps both)
+  const audio = int(opts.audio) ?? 0;
+  const burn = int(opts.burn);
+  const subs = [...new Set((opts.subs ?? []).map(int).filter((n) => n != null))].slice(0, 8);
+  const sig = `${audio}|${burn ?? ''}|${subs.join(',')}`;
+  // a seek or another track: stop the old conversion (a repeat request for the same one keeps both)
   const prev = running.get(src);
-  if (prev && prev.start !== start) prev.proc.kill('SIGKILL');
+  if (prev && (prev.start !== start || prev.sig !== sig)) prev.proc.kill('SIGKILL');
 
+  const scale = `scale=w='trunc(min(${MAX_WIDTH},iw*sar)/2)*2':h='trunc(min(${MAX_WIDTH},iw*sar)/dar/2)*2',setsar=1`;
   const args = ['-hide_banner', '-loglevel', 'error', '-nostdin'];
   if (start > 0) args.push('-ss', String(start)); // before -i: jumps in the source (Range requests), then exact
+  args.push('-i', input);
+  if (burn != null) args.push('-filter_complex', `[0:v:0][0:s:${burn}]overlay=eof_action=pass,${scale}[v]`, '-map', '[v]');
+  else args.push('-map', '0:v:0', '-vf', scale); // square pixels at most 1280 wide, even sizes for x264
   args.push(
-    '-i', input,
-    '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn',
-    // square pixels at most 1280 wide (DVD-style anamorphic video gets its proper shape), even sizes for x264
-    '-vf', `scale=w='trunc(min(${MAX_WIDTH},iw*sar)/2)*2':h='trunc(min(${MAX_WIDTH},iw*sar)/dar/2)*2',setsar=1`,
+    '-map', `0:a:${audio}?`, '-sn', '-dn', '-map_chapters', '-1',
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-g', '48',
     '-c:a', 'aac', '-b:a', '160k', '-ac', '2',
     // fragmented MP4 can be played while it's still being written
     '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
     '-f', 'mp4', 'pipe:1',
   );
-  const proc = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-  running.set(src, { start, proc });
+  // each text subtitle track as WebVTT on its own pipe (fd 3, 4, …), written as the conversion goes.
+  // Times must count from `start` exactly like the video's: by default a line that began just before
+  // `start` would shift the whole file later to avoid a negative time (that one line comes out
+  // unreadable instead, and is skipped).
+  subs.forEach((n, i) =>
+    args.push('-map', `0:s:${n}`, '-c:s', 'webvtt', '-avoid_negative_ts', 'disabled', '-flush_packets', '1', '-f', 'webvtt', `pipe:${3 + i}`),
+  );
+  const proc = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe', ...subs.map(() => 'pipe')], windowsHide: true });
+  const job = typeof opts.job === 'string' && opts.job.length < 100 ? opts.job : undefined;
+  const cues = new Map(subs.map((n) => [n, { text: '', done: false }]));
+  subs.forEach((n, i) => {
+    const out = proc.stdio[3 + i];
+    const c = cues.get(n);
+    out.setEncoding('utf8');
+    out.on('data', (d) => (c.text += d));
+    out.on('close', () => (c.done = true));
+    out.on('error', () => (c.done = true));
+  });
+  if (job) {
+    jobs.set(job, cues);
+    if (jobs.size > 20) jobs.delete(jobs.keys().next().value);
+  }
+  running.set(src, { start, sig, proc });
   let log = '';
   proc.stderr.on('data', (d) => (log = (log + d).slice(-2000)));
   proc.on('exit', (code) => {
     if (running.get(src)?.proc === proc) running.delete(src);
+    for (const c of cues.values()) c.done = true;
     if (code && process.env.MATINEE_DEBUG) console.log('[transcode]', code, log);
   });
 
@@ -146,33 +183,85 @@ async function transcodeResponse(src, start) {
   return new Response(body, { status: 200, headers: { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' } });
 }
 
-/** Length of a video in seconds (for the seek bar), read by ffmpeg from the file's header. */
-async function probeDuration(src) {
+// ---------- probing ----------
+
+// subtitle codecs that are text (exported as WebVTT); the rest are pictures (burned in)
+const TEXT_SUBS = /^(subrip|srt|ass|ssa|webvtt|mov_text|text|microdvd|subviewer1?|sami|realtext|stl|jacosub|mpl2|pjs|vplayer)$/;
+
+/**
+ * What's inside a video file, read by ffmpeg from its header: length and the audio and subtitle tracks
+ * (numbered per kind, as ffmpeg's 0:a:N / 0:s:N).
+ */
+function parseProbe(log) {
+  const m = log.match(/Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/);
+  const info = { duration: m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : undefined, audio: [], subtitles: [] };
+  let last;
+  for (const line of log.split(/\r?\n/)) {
+    const st = line.match(/^\s*Stream #\d+:\d+(?:\[0x[0-9a-f]+\])?(?:\(([a-z]{2,3})\))?: (Video|Audio|Subtitle): ([\w-]+)(.*)$/i);
+    if (st) {
+      const [, lang, kind, codec, rest] = st;
+      const track = { lang: lang && lang !== 'und' ? lang : undefined, codec, default: /\(default\)/.test(rest), forced: /\(forced\)/.test(rest) };
+      last = undefined;
+      if (kind === 'Audio') {
+        const ch = rest.match(/\b(mono|stereo|[1-7]\.[01](?:\(\w+\))?|\d+ channels)\b/);
+        info.audio.push((last = { ...track, channels: ch?.[1] }));
+      } else if (kind === 'Subtitle') {
+        info.subtitles.push((last = { ...track, text: TEXT_SUBS.test(codec) }));
+      } else if (kind === 'Video' && !info.video) {
+        info.video = { codec };
+      }
+      continue;
+    }
+    if (/^\s*Stream #/.test(line)) last = undefined; // data, attachment
+    const t = last && line.match(/^\s{6,}title\s*:\s*(.+)$/);
+    if (t) last.title = t[1].trim();
+  }
+  return info;
+}
+
+const probes = new Map(); // src → Promise<info>
+
+/** Length and tracks of a video file (cached per file). */
+async function probeMedia(src) {
+  if (probes.has(src)) return probes.get(src);
   const bin = ffmpegPath();
   if (!bin) return undefined;
-  const input = await inputFor(src);
-  return new Promise((resolve) => {
-    const proc = spawn(bin, ['-hide_banner', '-nostdin', '-i', input], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
-    let log = '';
-    const timer = setTimeout(() => proc.kill('SIGKILL'), 20_000);
-    proc.stderr.on('data', (d) => (log += d));
-    proc.on('close', () => {
-      clearTimeout(timer);
-      const m = log.match(/Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/);
-      resolve(m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : undefined);
-    });
-    proc.on('error', () => resolve(undefined));
-  });
+  const p = inputFor(src).then(
+    (input) =>
+      new Promise((resolve) => {
+        const proc = spawn(bin, ['-hide_banner', '-nostdin', '-i', input], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+        let log = '';
+        const timer = setTimeout(() => proc.kill('SIGKILL'), 20_000);
+        proc.stderr.on('data', (d) => (log += d));
+        proc.on('close', () => {
+          clearTimeout(timer);
+          resolve(log.includes('Input #0') ? parseProbe(log) : undefined);
+        });
+        proc.on('error', () => resolve(undefined));
+      }),
+  );
+  probes.set(src, p);
+  if (probes.size > 200) probes.delete(probes.keys().next().value);
+  p.then((r) => r || probes.delete(src)); // don't remember failures
+  return p;
 }
 
 function initTranscode() {
-  ipcMain.handle('media:available', () => !!ffmpegPath());
-  ipcMain.handle('media:probe', (_e, src) => {
+  const checked = (src) => {
     const u = new URL(String(src));
     if (u.protocol !== 'https:' || !ALLOWED_HOSTS.test(u.hostname)) throw new Error('Blocked host');
-    return probeDuration(u.toString());
+    return u.toString();
+  };
+  ipcMain.handle('media:available', () => !!ffmpegPath());
+  ipcMain.handle('media:probe', async (_e, src) => (await probeMedia(checked(src)))?.duration);
+  ipcMain.handle('media:info', (_e, src) => probeMedia(checked(src)));
+  // subtitle text a conversion has written so far, from character `from` on
+  ipcMain.handle('media:cues', (_e, job, track, from = 0) => {
+    const c = jobs.get(String(job))?.get(Number(track));
+    if (!c) return { text: '', done: false, found: false };
+    return { text: c.text.slice(Number(from) || 0), done: c.done, found: true };
   });
   app.on('will-quit', killAll);
 }
 
-module.exports = { initTranscode, transcodeResponse };
+module.exports = { initTranscode, transcodeResponse, probeMedia, parseProbe };

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { getItem, subtitleBlobUrl, vttBlobUrl, type ItemDetails } from '../api/archive';
+import { getItem, subtitleText, type ItemDetails } from '../api/archive';
 import { downloadKey, localVideoUrl, torrentStreamUrl, useDownloadMap, useDownloads } from '../api/downloads';
 import { useAsync } from '../hooks';
 import { library } from '../store/library';
@@ -8,6 +8,8 @@ import { displayTitle } from '../api/titles';
 import { signals, useWatchTime } from '../store/interests';
 import { useConverted } from '../api/transcode';
 import ConvertedBar from '../components/ConvertedBar';
+import TrackMenu from '../components/TrackMenu';
+import { useCaptionTrack, useSubtitleCues, useTracks, type FileSub } from '../api/tracks';
 import Icon from '../components/Icon';
 
 /** Item details from archive.org, or, when offline, rebuilt from this item's finished downloads. */
@@ -43,7 +45,6 @@ export default function WatchPage() {
   const torrentEnabled = !!dlState && dlState.settings.torrentMode !== 'off';
   const videoRef = useRef<HTMLVideoElement>(null);
   const [chrome, setChrome] = useState(true);
-  const [subs, setSubs] = useState<{ label: string; src: string; lang?: string }[]>([]);
   const [playError, setPlayError] = useState<string>();
   const [viaTorrent, setViaTorrent] = useState(false);
   const [notice, setNotice] = useState<string>();
@@ -57,7 +58,17 @@ export default function WatchPage() {
   // formats Chromium can't play go through the converter, starting where you left off
   const saved = library.get().progress[id];
   const resumeAt = saved && video && saved.file === video.file && saved.position < saved.duration - 30 ? saved.position : 0;
-  const converted = useConverted(video, localDone?.key, resumeAt);
+  // audio tracks and subtitles: subtitle files (from archive.org or the download), and what's inside the
+  // uploaded original (a dub, embedded subtitles), which plays it through the converter
+  const fileSubs = useMemo<FileSub[]>(
+    () =>
+      localDone
+        ? localDone.subtitles.map((s, i) => ({ label: s.label, lang: s.lang, text: () => window.native!.downloads.readSubtitle(localDone.key, i) }))
+        : (video?.subtitles ?? []).map((s) => ({ label: s.label, lang: s.lang, text: () => subtitleText(s.url) })),
+    [video, localDone?.key], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const tracks = useTracks(video, fileSubs);
+  const converted = useConverted(videoRef, video, localDone?.key, resumeAt, tracks.convert);
   const convertedRef = useRef(converted);
   convertedRef.current = converted;
   const src =
@@ -70,6 +81,8 @@ export default function WatchPage() {
             ? torrentStreamUrl(id, video.file)
             : video.url
       : undefined;
+  const cues = useSubtitleCues(tracks.sub, fileSubs, converted);
+  useCaptionTrack(videoRef, cues, converted.offset, src, JSON.stringify(tracks.sub));
   // Streaming from archive.org can fall back to BitTorrent (if enabled) when it fails or stalls.
   const canFallback = torrentEnabled && !localDone && !viaTorrent && !converted.active;
   const canFallbackRef = useRef(canFallback);
@@ -131,30 +144,6 @@ export default function WatchPage() {
     };
   }, [src, canFallback]);
 
-  // Load subtitles (converted to WebVTT blobs).
-  useEffect(() => {
-    const tracks = localDone
-      ? localDone.subtitles.map((s, i) => ({ label: s.label, lang: s.lang, load: () => window.native!.downloads.readSubtitle(localDone.key, i).then(vttBlobUrl) }))
-      : (video?.subtitles ?? []).map((s) => ({ label: s.label, lang: s.lang, load: () => subtitleBlobUrl(s.url) }));
-    if (!tracks.length) return setSubs([]);
-    let alive = true;
-    const urls: string[] = [];
-    Promise.all(
-      tracks.map(async (t) => {
-        const src = await t.load();
-        urls.push(src);
-        return { label: t.label, lang: t.lang, src };
-      }),
-    )
-      .then((t) => alive && setSubs(t))
-      .catch(() => alive && setSubs([]));
-    return () => {
-      alive = false;
-      urls.forEach(URL.revokeObjectURL);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [video, localDone?.key]);
-
   // Resume + periodic progress saving.
   useEffect(() => {
     const el = videoRef.current;
@@ -164,7 +153,7 @@ export default function WatchPage() {
     const conv = convertedRef.current;
     const onLoaded = () => {
       // (a converted stream already starts at the resume point)
-      if (!conv.active && saved && saved.file === video.file && saved.position < el.duration - 30) el.currentTime = saved.position;
+      if (!conv.active && conv.handoff == null && saved && saved.file === video.file && saved.position < el.duration - 30) el.currentTime = saved.position;
       el.play().catch(() => {});
     };
     const save = () => {
@@ -253,9 +242,7 @@ export default function WatchPage() {
   return (
     <div className={`player ${chrome ? '' : 'idle'}`}>
       {video && src && (
-        <video ref={videoRef} key={src} src={src} className={converted.active ? 'converted' : undefined} controls autoPlay preload="auto">
-          {subs.map((s) => <track key={s.src} kind="subtitles" src={s.src} label={s.label} srcLang={s.lang} />)}
-        </video>
+        <video ref={videoRef} key={src} src={src} className={converted.active ? 'converted' : undefined} controls autoPlay preload="auto" />
       )}
       <div className="player-top">
         <button className="btn ghost" onClick={() => navigate(-1)}><Icon name="chevronLeft" /> Back</button>
@@ -263,6 +250,7 @@ export default function WatchPage() {
           {item && displayTitle(item.title)}
           {item && item.videos.length > 1 && video && <span className="player-sub"> — {video.title}</span>}
         </div>
+        <TrackMenu tracks={tracks} className="btn ghost" converting={converted.active} />
         {viaTorrent && <span className="via-torrent" title="Streaming over BitTorrent">via BitTorrent</span>}
         {next && (
           <button className="btn" onClick={() => navigate(`/watch/${encodeURIComponent(id)}?f=${encodeURIComponent(next.file)}`, { replace: true })}>

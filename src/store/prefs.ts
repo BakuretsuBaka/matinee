@@ -6,6 +6,10 @@ export interface Prefs {
   hideMature: boolean;
   /** Remember what you watch on the History page. */
   keepHistory: boolean;
+  /** Language of the audio track you last picked ("eng"), used for other videos that have it. */
+  audioLang?: string;
+  /** Language of the subtitles you last picked, or "off". */
+  subLang?: string;
 }
 
 const KEY = 'matinee.prefs.v1';

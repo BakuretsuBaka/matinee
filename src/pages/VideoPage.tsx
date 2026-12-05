@@ -2,7 +2,7 @@
 // comments underneath, "Up next" on the right.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { getItem, itemPageUrl, search, thumbUrl } from '../api/archive';
+import { getItem, itemPageUrl, search, subtitleText, thumbUrl } from '../api/archive';
 import { displayTitle } from '../api/titles';
 import { Comments } from '../components/CommentsPanel';
 import { useReviews } from '../api/reviews';
@@ -12,6 +12,8 @@ import { library, useLibrary } from '../store/library';
 import { markShown, quote, VideoCard, VIDEOS_BASE } from './VideosPage';
 import { useConverted } from '../api/transcode';
 import ConvertedBar from '../components/ConvertedBar';
+import TrackMenu from '../components/TrackMenu';
+import { useCaptionTrack, useSubtitleCues, useTracks, type FileSub } from '../api/tracks';
 import Icon from '../components/Icon';
 
 export default function VideoPage() {
@@ -41,8 +43,16 @@ export default function VideoPage() {
   // formats Chromium can't play are converted as they play, starting where you left off
   const saved = library.get().progress[id];
   const resumeAt = saved && video && saved.file === video.file && saved.position < saved.duration - 10 ? saved.position : 0;
-  const converted = useConverted(video, undefined, resumeAt);
+  // audio tracks and subtitles (other than the first audio track, these play the original, converted)
+  const fileSubs = useMemo<FileSub[]>(
+    () => (video?.subtitles ?? []).map((s) => ({ label: s.label, lang: s.lang, text: () => subtitleText(s.url) })),
+    [video],
+  );
+  const tracks = useTracks(video, fileSubs);
+  const converted = useConverted(ref, video, undefined, resumeAt, tracks.convert);
   const src = converted.active ? converted.src : video?.url;
+  const cues = useSubtitleCues(tracks.sub, fileSubs, converted);
+  useCaptionTrack(ref, cues, converted.offset, src, JSON.stringify(tracks.sub));
   useWatchTime(ref, sig, src);
 
   useEffect(() => {
@@ -62,7 +72,7 @@ export default function VideoPage() {
     if (!el || !item || !video) return;
     const saved = library.get().progress[id];
     const onMeta = () => {
-      if (!converted.active && saved?.file === video.file && saved.position < el.duration - 10) el.currentTime = saved.position;
+      if (!converted.active && converted.handoff == null && saved?.file === video.file && saved.position < el.duration - 10) el.currentTime = saved.position;
     };
     let lastSave = 0;
     const save = () => {
@@ -155,6 +165,7 @@ export default function VideoPage() {
             <button className="yt-pill" onClick={() => library.toggleMyList({ identifier: id, title: item.title, year: item.year })}>
               <Icon name="bookmark" filled={inList} /> {inList ? 'Saved' : 'Save'}
             </button>
+            <TrackMenu tracks={tracks} className="yt-pill" converting={converted.active} />
             <button className="yt-pill" onClick={copyLink}><Icon name={copied ? 'check' : 'link'} /> {copied ? 'Copied' : 'Copy link'}</button>
             <Link className="yt-pill" to={`/title/${encodeURIComponent(id)}`}><Icon name="info" /> Details</Link>
           </div>

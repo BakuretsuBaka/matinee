@@ -159,6 +159,12 @@ export interface Video {
   subtitles: { label: string; url: string; lang?: string; file: string }[];
   /** Not playable by Chromium as-is: converted on the fly by the bundled ffmpeg (see api/transcode.ts). */
   transcode?: boolean;
+  /**
+   * The uploaded original `url` was made from (often an MKV), when that's a different file. It can hold
+   * more than the browser-playable copy: other audio tracks (dubs) and subtitles, which archive.org's
+   * conversions leave out. Played through the converter when you pick one of those.
+   */
+  source?: string;
 }
 
 /** A review on archive.org; Matinee shows these as comments. */
@@ -267,6 +273,7 @@ export function extractVideos(id: string, files: IAFile[]): Video[] {
         };
       });
     const originalFile = files.find((f) => f.name === key);
+    const isSource = originalFile && originalFile !== best && (CONVERTIBLE_FORMAT.test(originalFile.format ?? '') || VIDEO_EXT.test(originalFile.name));
     videos.push({
       file: best.name,
       url: fileUrl(id, best.name),
@@ -276,6 +283,7 @@ export function extractVideos(id: string, files: IAFile[]): Video[] {
       width: best.width ? Number(best.width) : undefined,
       sizeBytes: best.size ? Number(best.size) : undefined,
       subtitles: subs,
+      source: isSource ? fileUrl(id, originalFile.name) : undefined,
     });
   }
   // Videos with no playable rendition at all (no MP4/WebM derivative): play the original, converted.
@@ -380,6 +388,9 @@ export function getItem(id: string): Promise<ItemDetails> {
 }
 
 /** Fetch an .srt/.vtt file and return a blob: URL with WebVTT the <track> element can use. */
+/** A subtitle file's text (.srt or .vtt). */
+export const subtitleText = (url: string) => getText(url);
+
 export async function subtitleBlobUrl(url: string): Promise<string> {
   return vttBlobUrl(await getText(url));
 }

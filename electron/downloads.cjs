@@ -618,7 +618,13 @@ function registerProtocol() {
         const rec = key ? index[key] : undefined;
         const src = key ? (rec?.status === 'done' ? absPath(rec) : undefined) : u.searchParams.get('src');
         if (!src) return new Response('Not found', { status: 404 });
-        return transcodeResponse(src, Math.max(0, Number(u.searchParams.get('t')) || 0)).catch(
+        const opts = {
+          audio: u.searchParams.get('a'),
+          burn: u.searchParams.get('burn'),
+          subs: (u.searchParams.get('subs') ?? '').split(',').filter(Boolean),
+          job: u.searchParams.get('job') ?? undefined,
+        };
+        return transcodeResponse(src, Math.max(0, Number(u.searchParams.get('t')) || 0), opts).catch(
           (e) => new Response(String(e.message), { status: 502 }),
         );
       }

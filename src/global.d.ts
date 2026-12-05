@@ -51,6 +51,22 @@ export interface ReviewInput {
   stars?: number;
 }
 
+export interface MediaTrack {
+  /** ISO 639 code from the file ("jpn", "eng"), if it has one. */
+  lang?: string;
+  title?: string;
+  codec: string;
+  default: boolean;
+  forced: boolean;
+}
+export interface MediaInfo {
+  duration?: number;
+  video?: { codec: string };
+  audio: (MediaTrack & { channels?: string })[];
+  /** text: can be shown as captions; otherwise pictures (DVD/Blu-ray), drawn into the video. */
+  subtitles: (MediaTrack & { text: boolean })[];
+}
+
 export interface UpdateStatus {
   state: 'disabled' | 'idle' | 'checking' | 'none' | 'downloading' | 'ready' | 'error';
   current: string;
@@ -79,6 +95,10 @@ declare global {
       media?: {
         available: () => Promise<boolean>;
         probe: (src: string) => Promise<number | undefined>;
+        /** Length and audio/subtitle tracks of a video file on archive.org. */
+        info: (src: string) => Promise<MediaInfo | undefined>;
+        /** Subtitle text a conversion (by its job id) has exported so far, from character `from` on. */
+        cues: (job: string, track: number, from: number) => Promise<{ text: string; done: boolean; found: boolean }>;
       };
       downloads: {
         list: () => Promise<DownloadState>;
