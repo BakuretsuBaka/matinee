@@ -14,6 +14,7 @@ import { syncNow, useFavoritesSync } from '../api/favoritesSync';
 import Icon from '../components/Icon';
 import { APP_VERSION, isAndroid, openExternal } from '../platform';
 import { useAndroidUpdate } from '../api/androidUpdate';
+import { looksLikeTv } from '../tv/remoteNav';
 
 function updateText(u?: UpdateStatus) {
   if (!u) return 'Updates are only available in the desktop app.';
@@ -58,6 +59,29 @@ function AndroidUpdatesCard() {
           <button className="btn ghost small" onClick={() => openExternal(RELEASES_PAGE)}>Release notes</button>
         </span>
       </div>
+    </section>
+  );
+}
+
+/** TV mode: the 10-foot UI, moved around with a remote, gamepad or arrow keys. */
+function TvCard() {
+  const prefs = usePrefs();
+  const auto = looksLikeTv();
+  return (
+    <section className="settings-card">
+      <h2>TV &amp; remote</h2>
+      <label className="setting-row">
+        <div>
+          <div className="setting-label">TV mode</div>
+          <div className="setting-hint">
+            Bigger text and cards for watching on a TV from across the room. Move around with the arrow keys, a TV
+            remote or a gamepad: arrows/D-pad move, Enter/A opens, Esc/B goes back, Start plays or pauses, and the
+            shoulder buttons skip 10 s in the player.{auto ? ' On because this looks like a TV.' : ''}
+            {!isAndroid && ' A gamepad works in any mode as soon as you press a button.'}
+          </div>
+        </div>
+        <input type="checkbox" className="toggle" checked={prefs.tvMode ?? auto} onChange={(e) => setPref('tvMode', e.target.checked)} />
+      </label>
     </section>
   );
 }
@@ -277,6 +301,7 @@ export default function SettingsPage() {
       </section>
 
       <ContentCard />
+      <TvCard />
 
       <section className="settings-card">
         <h2>Artwork</h2>

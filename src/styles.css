@@ -650,3 +650,24 @@ span.yt-pill button { display: inline-flex; align-items: center; gap: 6px; }
   .detail-info > .tags { margin-top: 12px; }
   .detail-body { padding-bottom: calc(var(--tabbar) + 24px); }
 }
+
+/* ---------- Remote / gamepad navigation and TV mode (src/tv/remoteNav.ts) ---------- */
+/* focus moved by the remote always shows (programmatic focus doesn't count as :focus-visible) */
+.remote-nav .nav-focus { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.remote-nav .poster.nav-focus, .remote-nav .video-card.nav-focus { outline: none; }
+.remote-nav .poster.nav-focus .poster-img { outline: 3px solid var(--accent); outline-offset: 2px; transform: scale(1.06); }
+.remote-nav .video-card.nav-focus .video-thumb { outline: 3px solid var(--accent); outline-offset: 2px; }
+.remote-nav .search:has(.nav-focus) { border-color: var(--accent); }
+.remote-nav .search .nav-focus { outline: none; }
+.remote-nav .poster-img, .remote-nav .video-thumb { transition: transform .15s, outline-color .15s; }
+.remote-nav .row-arrow { display: none; } /* rows scroll to the focused card */
+.remote-nav .row-scroller { scroll-padding-inline: var(--gutter); padding-block: 16px; margin-block: -16px; } /* room for the enlarged card */
+.remote-nav .row h2 .more { opacity: 1; }
+
+/* 10-foot UI: everything bigger on a big screen viewed from the sofa (Android TV is already scaled by the
+   system, so this only kicks in on wide desktop windows) */
+@media (min-width: 1200px) { html.tv-mode { zoom: 1.15; } }
+@media (min-width: 1700px) { html.tv-mode { zoom: 1.4; } }
+.tv-mode .navbar nav { font-size: 16px; gap: 22px; white-space: nowrap; }
+.tv-mode .poster-remove { display: none; }
+.tv-mode .hero-content p { font-size: 18px; }

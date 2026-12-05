@@ -38,6 +38,12 @@ export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
   listeners.forEach((l) => l());
 }
 
+/** Called after any preference changes; returns an unsubscribe function. */
+export function subscribePrefs(fn: () => void) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
 export function usePrefs(): Prefs {
   return useSyncExternalStore(
     (l) => {
