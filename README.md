@@ -5,6 +5,16 @@ cartoons, classic TV and videos on the [Internet Archive](https://archive.org/de
 
 Runs on macOS (Intel + Apple Silicon), Windows, Linux and **Android**.
 
+![The TV home screen](docs/screenshots/tv.png)
+
+| Title page | Browsing a category |
+| --- | --- |
+| ![A film's title page](docs/screenshots/title.png) | ![The Film Noir category](docs/screenshots/browse.png) |
+
+| Player | Android |
+| --- | --- |
+| ![Watching a film](docs/screenshots/player.png) | <img src="docs/screenshots/phone-tv.png" alt="The TV screen on a phone" width="200"> <img src="docs/screenshots/phone-title.png" alt="A title page on a phone" width="200"> |
+
 ## Features
 
 **Watching**
