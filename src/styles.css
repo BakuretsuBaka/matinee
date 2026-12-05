@@ -607,4 +607,46 @@ span.yt-pill button { display: inline-flex; align-items: center; gap: 6px; }
   .page-head h1 { font-size: 24px; }
   .history-tools .search.small { width: 100%; }
   .shorts-nav { display: none; } /* swipe instead */
+
+  .mac .navbar { padding-left: var(--gutter); } /* no traffic lights in a phone-sized window */
+  .tabbar { background: #0b0b0f; }
+
+  /* Hero and title page: the picture sits on top and fades out; the text goes below it on the
+     plain background instead of over the picture, where it was hard to read */
+  :root { --hero-img: calc(56px + env(safe-area-inset-top) + 62vw); }
+  .hero { height: auto; min-height: 0; display: block; }
+  .hero-empty { height: var(--hero-img); }
+  .hero .hero-backdrop, .hero .hero-bg, .detail-hero .hero-backdrop, .detail-hero .hero-bg { inset: 0 0 auto 0; height: var(--hero-img); }
+  .hero .hero-bg, .detail-hero .hero-bg { filter: blur(16px) brightness(.7) saturate(1.2); }
+  .hero .hero-backdrop, .detail-hero .hero-backdrop { background-position: center 25%; }
+  .hero-shade, .has-backdrop .hero-shade {
+    inset: 0 0 auto 0; height: calc(var(--hero-img) + 48px); /* past where the scaled, blurred picture ends */
+    background: linear-gradient(to bottom, rgba(11,11,15,.35) 0, transparent 25%, rgba(11,11,15,.7) 60%, var(--bg) calc(100% - 48px));
+  }
+  .hero-content { padding: calc(var(--hero-img) - 64px) var(--gutter) 0; max-width: none; }
+  .hero-content h1 { font-size: 28px; -webkit-line-clamp: 2; margin-bottom: 6px; }
+  .hero-content p { font-size: 14px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 8px 0 0; }
+  .hero .meta { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .actions { margin-top: 14px; gap: 8px; }
+  .rows { margin-top: 28px; padding-bottom: calc(var(--tabbar) + 24px); }
+  .row h2 { font-size: 17px; }
+  .row h2 .more { opacity: 1; }
+  .row-scroller > * { width: 116px; }
+  .row-arrow { display: none; } /* swipe instead; its icon also stuck out past the screen edge */
+  html, body { overflow-x: hidden; }
+
+  .detail-hero { padding: calc(var(--hero-img) - 120px) var(--gutter) 20px; }
+  .detail-hero.skeleton { height: calc(var(--hero-img) + 160px); }
+  .back { top: calc(56px + env(safe-area-inset-top) + 10px); padding: 6px 10px 6px 4px; border-radius: 999px; background: rgba(0,0,0,.45); color: var(--fg); }
+  .detail-top { display: grid; grid-template-columns: 104px minmax(0, 1fr); grid-template-rows: 1fr auto auto; gap: 0 14px; align-items: end; }
+  .detail-poster { width: 104px; grid-row: 1 / span 3; align-self: end; }
+  .detail-info { display: contents; }
+  .detail-info > * { grid-column: 2; }
+  .detail-info h1 { font-size: 24px; line-height: 1.15; align-self: end; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .detail-info .meta { font-size: 13px; margin: 2px 0; }
+  .detail-info > .actions, .detail-info > .tags, .detail-info > .notice { grid-column: 1 / -1; }
+  .detail-info > .actions { margin-top: 16px; }
+  .detail-info > .actions .btn { padding: 9px 14px; font-size: 14px; }
+  .detail-info > .tags { margin-top: 12px; }
+  .detail-body { padding-bottom: calc(var(--tabbar) + 24px); }
 }
