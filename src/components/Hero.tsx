@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { htmlToText, search, thumbUrl } from '../api/archive';
 import { useAsync } from '../hooks';
-import { useArtwork } from '../api/artwork';
+import { useArtworkResult } from '../api/artwork';
+import { useFrameBackdrop } from '../api/frames';
 import { displayTitle } from '../api/titles';
 import { library, useLibrary } from '../store/library';
 import Icon from './Icon';
@@ -15,17 +16,19 @@ export default function Hero() {
     return candidates[Math.floor(Math.random() * Math.min(candidates.length, 10))];
   }, [data]);
   const myList = useLibrary((s) => s.myList);
-  const art = useArtwork(pick && { identifier: pick.identifier, title: pick.title, year: pick.year, description: pick.description });
+  const { art, done } = useArtworkResult(pick && { identifier: pick.identifier, title: pick.title, year: pick.year, description: pick.description });
+  const frame = useFrameBackdrop(pick?.identifier, done && !art?.backdrop);
+  const backdrop = art?.backdrop ?? (frame?.sharp ? frame.url : undefined);
 
   if (!pick) return <div className="hero hero-empty" />;
   const inList = !!myList[pick.identifier];
   const blurb = htmlToText(pick.description) ?? '';
   return (
-    <div className={`hero ${art?.backdrop ? 'has-backdrop' : ''}`}>
-      {art?.backdrop ? (
-        <div className="hero-backdrop" style={{ backgroundImage: `url(${art.backdrop})` }} />
+    <div className={`hero ${backdrop ? 'has-backdrop' : ''}`}>
+      {backdrop ? (
+        <div className="hero-backdrop" style={{ backgroundImage: `url("${backdrop}")` }} />
       ) : (
-        <div className="hero-bg" style={{ backgroundImage: `url(${thumbUrl(pick.identifier)})` }} />
+        <div className="hero-bg" style={{ backgroundImage: `url("${frame?.url ?? thumbUrl(pick.identifier)}")` }} />
       )}
       <div className="hero-shade" />
       <div className="hero-content">
@@ -40,7 +43,7 @@ export default function Hero() {
           </button>
         </div>
       </div>
-      {!art?.backdrop && (
+      {!backdrop && (
         <img className="hero-poster" src={art?.posterLarge ?? thumbUrl(pick.identifier)} alt="" />
       )}
     </div>

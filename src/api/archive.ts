@@ -192,6 +192,28 @@ export interface ItemDetails {
   license?: string;
   videos: Video[];
   reviews: Review[]; // newest first
+  /** archive.org's frame grabs (small JPEGs every minute or so), for artwork when there's nothing better. */
+  frames: FrameGrab[];
+}
+
+export interface FrameGrab {
+  url: string;
+  /** Seconds into the video. */
+  t: number;
+  /** File size: busier frames compress worse, so bigger usually means more to look at. */
+  size: number;
+  /** The video it's from (its file name without extension). */
+  video: string;
+}
+
+/** Frame grabs in `<video>.thumbs/<video>_000900.jpg` (the number is seconds). */
+export function extractFrames(id: string, files: IAFile[]): FrameGrab[] {
+  const out: FrameGrab[] = [];
+  for (const f of files) {
+    const m = /^(.*)\.thumbs\/.*?_(\d{6})\.jpg$/i.exec(f.name);
+    if (m) out.push({ url: fileUrl(id, f.name), t: Number(m[2]), size: Number(f.size) || 0, video: m[1] });
+  }
+  return out;
 }
 
 // Formats Chromium (Electron) can decode natively. Everything else is converted (see CONVERTIBLE_FORMAT).
@@ -383,6 +405,7 @@ export function getItem(id: string): Promise<ItemDetails> {
       license: first(m.licenseurl),
       videos: extractVideos(id, data.files ?? []),
       reviews: parseReviews(data.reviews),
+      frames: extractFrames(id, data.files ?? []),
     };
   });
 }

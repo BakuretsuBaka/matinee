@@ -13,7 +13,7 @@ const fs = require('node:fs');
 const Module = require('node:module');
 const path = require('node:path');
 const { Readable } = require('node:stream');
-const { transcodeResponse } = require('./transcode.cjs');
+const { transcodeResponse, framePath } = require('./transcode.cjs');
 
 const IA = 'https://archive.org';
 const MAX_ACTIVE = 2;
@@ -635,6 +635,8 @@ function registerProtocol() {
       if (u.hostname === 'video') {
         const rec = index[name];
         if (rec?.status === 'done') file = absPath(rec);
+      } else if (u.hostname === 'frame') {
+        file = framePath(name);
       } else if (u.hostname === 'poster') {
         const rec = Object.values(index).find((r) => r.identifier === name);
         if (rec) file = path.join(rec.root, rec.identifier, 'poster.jpg');

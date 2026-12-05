@@ -4,7 +4,8 @@ import { getItem, itemPageUrl, thumbUrl, type ItemDetails } from '../api/archive
 import DownloadButton from '../components/DownloadButton';
 import { QueryRow } from '../components/Row';
 import { formatDuration, useAsync } from '../hooks';
-import { useArtwork } from '../api/artwork';
+import { useArtworkResult } from '../api/artwork';
+import { useFrameBackdrop } from '../api/frames';
 import { displayTitle } from '../api/titles';
 import { Comments } from '../components/CommentsPanel';
 import { useReviews } from '../api/reviews';
@@ -26,7 +27,9 @@ export default function TitlePage() {
   const { data: item, error, loading } = useAsync(() => getItem(id), [id]);
   const inList = useLibrary((s) => !!s.myList[id]);
   const progress = useLibrary((s) => s.progress[id]);
-  const art = useArtwork(item && { identifier: id, title: item.title, year: item.year, imdbId: item.imdbId });
+  const { art, done: artDone } = useArtworkResult(item && { identifier: id, title: item.title, year: item.year, imdbId: item.imdbId });
+  const frame = useFrameBackdrop(id, !!item && artDone && !art?.backdrop);
+  const backdrop = art?.backdrop ?? (frame?.sharp ? frame.url : undefined);
   const reviewCount = useReviews(id).reviews?.length;
   useEffect(() => {
     if (item) document.title = `${displayTitle(item.title)} · Matinee`;
@@ -57,11 +60,11 @@ export default function TitlePage() {
 
   return (
     <main className="detail">
-      <div className={`detail-hero ${art?.backdrop ? 'has-backdrop' : ''}`}>
-        {art?.backdrop ? (
-          <div className="hero-backdrop" style={{ backgroundImage: `url(${art.backdrop})` }} />
+      <div className={`detail-hero ${backdrop ? 'has-backdrop' : ''}`}>
+        {backdrop ? (
+          <div className="hero-backdrop" style={{ backgroundImage: `url("${backdrop}")` }} />
         ) : (
-          <div className="hero-bg" style={{ backgroundImage: `url(${thumbUrl(id)})` }} />
+          <div className="hero-bg" style={{ backgroundImage: `url("${frame?.url ?? thumbUrl(id)}")` }} />
         )}
         <div className="hero-shade" />
         <button className="back" onClick={() => navigate(-1)}><Icon name="chevronLeft" /> Back</button>

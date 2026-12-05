@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('native', {
     probe: (src) => ipcRenderer.invoke('media:probe', src),
     info: (src) => ipcRenderer.invoke('media:info', src),
     cues: (job, track, from) => ipcRenderer.invoke('media:cues', job, track, from),
+    frame: (src, t) => ipcRenderer.invoke('media:frame', src, t),
   },
   downloads: {
     list: () => ipcRenderer.invoke('downloads:list'),

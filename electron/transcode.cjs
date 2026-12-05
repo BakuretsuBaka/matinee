@@ -246,6 +246,71 @@ async function probeMedia(src) {
   return p;
 }
 
+// ---------- frame grabs (artwork for items with no poster or backdrop anywhere) ----------
+// One full-size still from the film, at a moment the renderer picked from archive.org's small frame grabs.
+// Kept in userData/frames (newest FRAMES_KEEP) and served as matinee-media://frame/<name>.
+
+const FRAMES_KEEP = 400;
+const FRAME_NAME = /^[a-f0-9]{24}\.jpg$/;
+const framesDir = () => path.join(app.getPath('userData'), 'frames');
+const frameJobs = new Map();
+
+/** Path of a saved frame, or undefined for a bad name. */
+function framePath(name) {
+  return FRAME_NAME.test(name) ? path.join(framesDir(), name) : undefined;
+}
+
+function pruneFrames() {
+  try {
+    const files = fs.readdirSync(framesDir()).filter((f) => FRAME_NAME.test(f))
+      .map((f) => ({ f, t: fs.statSync(path.join(framesDir(), f)).mtimeMs }))
+      .sort((a, b) => b.t - a.t);
+    for (const { f } of files.slice(FRAMES_KEEP)) fs.rmSync(path.join(framesDir(), f), { force: true });
+  } catch {}
+}
+
+/** Grab the frame at `t` seconds of `src` (an archive.org video URL); resolves to its file name. */
+function grabFrame(src, t) {
+  const ff = ffmpegPath();
+  if (!ff) return Promise.resolve(undefined);
+  const at = Math.max(0, Math.round(Number(t) || 0));
+  const name = `${crypto.createHash('sha1').update(`${src}#${at}`).digest('hex').slice(0, 24)}.jpg`;
+  const out = path.join(framesDir(), name);
+  if (fs.existsSync(out)) return Promise.resolve(name);
+  if (frameJobs.has(name)) return frameJobs.get(name);
+  const job = (async () => {
+    fs.mkdirSync(framesDir(), { recursive: true });
+    const tmp = `${out}.part`;
+    const args = [
+      '-hide_banner', '-loglevel', 'error', '-nostdin',
+      '-ss', String(at), '-i', await inputFor(src),
+      '-frames:v', '1', '-an', '-sn',
+      // square pixels (many archive.org MPEG-2/DVD rips are anamorphic), at most 1920 wide
+      '-vf', "scale=trunc(iw*sar/2)*2:ih,setsar=1,scale='min(1920,iw)':-2",
+      '-c:v', 'mjpeg', '-q:v', '3', '-f', 'image2', '-y', tmp,
+    ];
+    await new Promise((resolve, reject) => {
+      const proc = spawn(ff, args, { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+      let err = '';
+      proc.stderr.on('data', (d) => (err = (err + d).slice(-500)));
+      const timer = setTimeout(() => proc.kill('SIGKILL'), 45_000);
+      proc.on('error', reject);
+      proc.on('close', (code) => {
+        clearTimeout(timer);
+        const ok = code === 0 && fs.existsSync(tmp) && fs.statSync(tmp).size > 1000;
+        ok ? resolve() : reject(new Error(err.trim() || `ffmpeg exited with ${code}`));
+      });
+    });
+    fs.renameSync(tmp, out);
+    pruneFrames();
+    return name;
+  })()
+    .catch(() => undefined)
+    .finally(() => frameJobs.delete(name));
+  frameJobs.set(name, job);
+  return job;
+}
+
 function initTranscode() {
   const checked = (src) => {
     const u = new URL(String(src));
@@ -255,6 +320,10 @@ function initTranscode() {
   ipcMain.handle('media:available', () => !!ffmpegPath());
   ipcMain.handle('media:probe', async (_e, src) => (await probeMedia(checked(src)))?.duration);
   ipcMain.handle('media:info', (_e, src) => probeMedia(checked(src)));
+  ipcMain.handle('media:frame', async (_e, src, t) => {
+    const name = await grabFrame(checked(src), t);
+    return name ? `matinee-media://frame/${name}` : undefined;
+  });
   // subtitle text a conversion has written so far, from character `from` on
   ipcMain.handle('media:cues', (_e, job, track, from = 0) => {
     const c = jobs.get(String(job))?.get(Number(track));
@@ -264,4 +333,4 @@ function initTranscode() {
   app.on('will-quit', killAll);
 }
 
-module.exports = { initTranscode, transcodeResponse, probeMedia, parseProbe };
+module.exports = { initTranscode, transcodeResponse, probeMedia, parseProbe, framePath };

@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { findImdbId } from './archive';
 import { effectiveTmdbKey, lookupTmdb, useTmdbKey } from './tmdb';
 import { lookupWikidata } from './wikidata';
+import { isAndroid } from '../platform';
 
 export interface Artwork {
   source: 'tmdb' | 'wikidata';
@@ -103,24 +104,36 @@ export function getArtwork(q: ArtworkQuery): Promise<Artwork | null> {
   return p;
 }
 
+/** Artwork lookups need the desktop app's or Android's networking (the browser dev build can't reach these APIs). */
+const canLookUp = () => !!window.native || isAndroid;
+
 /**
- * Artwork for an archive.org item, or undefined while loading / when there is none.
- * Pass `enabled: false` to defer the lookup (e.g. until a card scrolls into view).
+ * Artwork for an archive.org item (`art`), and whether the lookup has finished (`done`; with no `art`, there's
+ * none). Pass `enabled: false` to defer the lookup (e.g. until a card scrolls into view).
  */
-export function useArtwork(q: ArtworkQuery | undefined, enabled = true): Artwork | undefined {
+export function useArtworkResult(q: ArtworkQuery | undefined, enabled = true): { art?: Artwork; done: boolean } {
   const tmdbKey = useTmdbKey(); // re-run when the source changes
   const id = q?.identifier;
-  const [art, setArt] = useState<Artwork | undefined>(() => (id ? cached(id) ?? undefined : undefined));
+  const [result, setResult] = useState<{ id?: string; art?: Artwork; done: boolean }>(() => {
+    const hit = id ? cached(id) : undefined;
+    return { id, art: hit ?? undefined, done: hit !== undefined };
+  });
   useEffect(() => {
-    if (!q || !enabled || !window.native) return;
+    if (!q || !enabled) return;
+    if (!canLookUp()) return setResult({ id: q.identifier, done: true });
     const hit = cached(q.identifier);
-    if (hit !== undefined) return setArt(hit ?? undefined);
+    if (hit !== undefined) return setResult({ id: q.identifier, art: hit ?? undefined, done: true });
     let alive = true;
-    getArtwork(q).then((a) => alive && setArt(a ?? undefined));
+    getArtwork(q).then((a) => alive && setResult({ id: q.identifier, art: a ?? undefined, done: true }));
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tmdbKey, id, enabled]);
-  return art;
+  return result.id === id ? { art: result.art, done: result.done } : { done: false };
+}
+
+/** Artwork for an archive.org item, or undefined while loading / when there is none. */
+export function useArtwork(q: ArtworkQuery | undefined, enabled = true): Artwork | undefined {
+  return useArtworkResult(q, enabled).art;
 }

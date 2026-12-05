@@ -102,6 +102,8 @@ declare global {
         info: (src: string) => Promise<MediaInfo | undefined>;
         /** Subtitle text a conversion (by its job id) has exported so far, from character `from` on. */
         cues: (job: string, track: number, from: number) => Promise<{ text: string; done: boolean; found: boolean }>;
+        /** A full-size still from an archive.org video at `t` seconds (cached), as a matinee-media:// URL. */
+        frame: (src: string, t: number) => Promise<string | undefined>;
       };
       downloads: {
         list: () => Promise<DownloadState>;
