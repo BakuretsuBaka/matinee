@@ -42,9 +42,25 @@ function flush() {
   }
 }
 
+/** Without the desktop app (Android): ask Wikidata directly. */
+async function wikiFetch<T>(url: string, form?: Record<string, string>): Promise<T> {
+  const u = new URL(url);
+  const res = await fetch(url, {
+    method: form ? 'POST' : 'GET',
+    body: form ? new URLSearchParams(form).toString() : undefined,
+    headers: {
+      ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+      Accept: u.hostname === 'query.wikidata.org' ? 'application/sparql-results+json' : 'application/json',
+      'Api-User-Agent': `Matinee/${__APP_VERSION__} (app for archive.org films)`,
+    },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
 async function wiki<T>(url: string, form?: Record<string, string>, attempt = 0): Promise<T> {
-  if (!window.native) throw new Error('Wikidata lookups need the desktop app');
   try {
+    if (!window.native) return await wikiFetch<T>(url, form);
     return (await window.native.wiki(url, form)) as T;
   } catch (e) {
     // Rate limited (429) or briefly unavailable (5xx): back off and retry a couple of times.

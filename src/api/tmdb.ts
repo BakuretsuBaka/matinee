@@ -52,14 +52,29 @@ const MAX_IN_FLIGHT = 4; // TMDb allows ~50 req/s; stay polite
 let inFlight = 0;
 const waiting: (() => void)[] = [];
 
+/** Without the desktop app (Android): ask TMDb directly. */
+async function tmdbFetch<T>(path: string, params: Record<string, string | number | undefined>, key: string): Promise<T> {
+  const url = new URL(`https://api.themoviedb.org/3${path}`);
+  for (const [k, v] of Object.entries(params)) if (v != null && v !== '') url.searchParams.set(k, String(v));
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  const k = key.trim();
+  if (k.startsWith('eyJ')) headers.Authorization = `Bearer ${k}`;
+  else url.searchParams.set('api_key', k);
+  const res = await fetch(url, { headers });
+  if (res.status === 401) throw new Error('TMDb rejected the API key (401)');
+  if (res.status === 429) throw new Error('TMDb rate limit (429)');
+  if (!res.ok) throw new Error(`TMDb HTTP ${res.status}`);
+  return res.json();
+}
+
 async function api<T>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
   const key = effectiveTmdbKey();
   if (!key) throw new Error('No TMDb API key set');
-  if (!window.native) throw new Error('TMDb lookups need the desktop app');
   if (inFlight >= MAX_IN_FLIGHT) await new Promise<void>((r) => waiting.push(r));
   inFlight++;
   try {
-    return (await window.native.tmdb(path, params, key)) as T;
+    if (window.native) return (await window.native.tmdb(path, params, key)) as T;
+    return await tmdbFetch<T>(path, params, key);
   } finally {
     inFlight--;
     waiting.shift()?.();

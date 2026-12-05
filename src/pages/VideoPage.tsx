@@ -15,6 +15,7 @@ import ConvertedBar from '../components/ConvertedBar';
 import TrackMenu from '../components/TrackMenu';
 import { useCaptionTrack, useSubtitleCues, useTracks, type FileSub } from '../api/tracks';
 import Icon from '../components/Icon';
+import { openExternal } from '../platform';
 
 export default function VideoPage() {
   const { id = '' } = useParams();
@@ -109,7 +110,7 @@ export default function VideoPage() {
           <p>{error.message}</p>
           <div className="actions">
             <button className="btn" onClick={() => navigate(-1)}><Icon name="chevronLeft" /> Go back</button>
-            <button className="btn ghost" onClick={() => (window.native ? window.native.openExternal(itemPageUrl(id)) : window.open(itemPageUrl(id)))}>
+            <button className="btn ghost" onClick={() => openExternal(itemPageUrl(id))}>
               View on archive.org <Icon name="external" size={16} />
             </button>
           </div>
@@ -134,7 +135,7 @@ export default function VideoPage() {
           ) : (
             <div className="yt-noplay">
               <p>No browser-playable video in this item.</p>
-              <button className="btn" onClick={() => (window.native ? window.native.openExternal(itemPageUrl(id)) : window.open(itemPageUrl(id)))}>Open on archive.org <Icon name="external" size={16} /></button>
+              <button className="btn" onClick={() => openExternal(itemPageUrl(id))}>Open on archive.org <Icon name="external" size={16} /></button>
             </div>
           )}
         </div>

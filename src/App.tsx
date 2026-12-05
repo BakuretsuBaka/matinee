@@ -4,7 +4,9 @@ import { startPath, useStartPage } from './store/startPage';
 import NavBar from './components/NavBar';
 import UpdateBanner from './components/UpdateBanner';
 import ErrorBoundary from './components/ErrorBoundary';
+import TabBar from './components/TabBar';
 import OfflineBanner from './components/OfflineBanner';
+import AndroidUpdateBanner from './components/AndroidUpdateBanner';
 import Home from './pages/Home';
 import ChannelPage from './pages/ChannelPage';
 import SearchPage from './pages/SearchPage';
@@ -51,6 +53,7 @@ export default function App() {
   return (
     <div className={`app ${window.native?.platform === 'darwin' ? 'mac' : ''}`}>
       {!isPlayer && <NavBar />}
+      {!isPlayer && <TabBar />}
       <ErrorBoundary resetKey={pathname}>
         <div className="route" key={isPlayer ? 'player' : pathname}>
           <Routes>
@@ -75,6 +78,7 @@ export default function App() {
       </ErrorBoundary>
       {!isPlayer && <UpdateBanner />}
       <OfflineBanner />
+      <AndroidUpdateBanner />
     </div>
   );
 }

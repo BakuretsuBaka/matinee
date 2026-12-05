@@ -122,9 +122,79 @@ jobs:
             release/*.deb
           if-no-files-found: error
 
+  # The Android app (Capacitor wraps the same web app). The APK is attached to the same release; the app
+  # offers it when a newer one exists. Signed with the Matinee key from the ANDROID_KEYSTORE secrets, so
+  # each version installs over the last.
+  android:
+    needs: prepare
+    runs-on: ubuntu-latest
+    env:
+      V: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24 # Capacitor's CLI needs Node 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1 # only the web app is needed here
+
+      - name: Set version
+        run: npm version "$V" --no-git-tag-version --allow-same-version
+
+      - name: Build the web app
+        run: npm run build
+
+      - name: Copy it into the Android project
+        run: npx cap sync android
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::warning::No ANDROID_KEYSTORE secret: this APK is signed with a throwaway key and won't install over other versions"
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/matinee.p12"
+          echo "MATINEE_KEYSTORE=$RUNNER_TEMP/matinee.p12" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        working-directory: android
+        env:
+          MATINEE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MATINEE_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MATINEE_KEY_ALIAS: matinee
+        run: |
+          ./gradlew --no-daemon assembleRelease -PmatineeVersion="$V" -PmatineeVersionCode="${{ github.run_number }}"
+          mkdir -p ../release
+          cp app/build/outputs/apk/release/app-release.apk "../release/Matinee-$V.apk"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs "../release/Matinee-$V.apk" | head -3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matinee-android
+          path: release/*.apk
+          if-no-files-found: error
+
+      - name: Attach to the release
+        if: needs.prepare.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "v$V" "release/Matinee-$V.apk" --repo "$GITHUB_REPOSITORY" --clobber
+
   publish:
-    needs: [prepare, build]
-    if: needs.prepare.outputs.release == 'true'
+    needs: [prepare, build, android]
+    # the desktop apps update from this release, so a failed APK build doesn't hold it back
+    if: always() && needs.prepare.outputs.release == 'true' && needs.build.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Publish release (installed apps pick it up from here)

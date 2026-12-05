@@ -10,6 +10,7 @@ import { Comments } from '../components/CommentsPanel';
 import { useReviews } from '../api/reviews';
 import { library, useLibrary } from '../store/library';
 import Icon from '../components/Icon';
+import { openExternal } from '../platform';
 
 const quote = (s: string) => `"${s.replace(/["\\]/g, ' ')}"`;
 
@@ -40,7 +41,7 @@ export default function TitlePage() {
           <p>{error.message}</p>
           <div className="actions">
             <button className="btn" onClick={() => navigate(-1)}><Icon name="chevronLeft" /> Go back</button>
-            <button className="btn ghost" onClick={() => (window.native ? window.native.openExternal(itemPageUrl(id)) : window.open(itemPageUrl(id)))}>
+            <button className="btn ghost" onClick={() => openExternal(itemPageUrl(id))}>
               View on archive.org <Icon name="external" size={16} />
             </button>
           </div>
@@ -85,7 +86,7 @@ export default function TitlePage() {
               <button className="btn" onClick={() => library.toggleMyList({ identifier: id, title: item.title, year: item.year })}>
                 <Icon name={inList ? 'check' : 'plus'} /> {inList ? 'In My List' : 'My List'}
               </button>
-              <button className="btn ghost" onClick={() => window.native ? window.native.openExternal(itemPageUrl(id)) : window.open(itemPageUrl(id))}>
+              <button className="btn ghost" onClick={() => openExternal(itemPageUrl(id))}>
                 archive.org <Icon name="external" size={16} />
               </button>
             </div>

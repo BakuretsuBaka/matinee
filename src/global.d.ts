@@ -76,6 +76,9 @@ export interface UpdateStatus {
 }
 
 declare global {
+  /** The app's version, set at build time (vite.config.ts). */
+  const __APP_VERSION__: string;
+
   interface Window {
     /** Bridge exposed by electron/preload.cjs. Undefined when running in a plain browser. */
     native?: {

@@ -4,6 +4,7 @@ import { cleanError, useAccount } from '../api/account';
 import { postReview, useReviews } from '../api/reviews';
 import { displayTitle } from '../api/titles';
 import { timeAgo as when } from '../hooks';
+import { account } from '../api/account';
 import Icon from './Icon';
 
 /** Side panel (Shorts) with an item's archive.org reviews, and a box to add yours when logged in. */
@@ -132,7 +133,11 @@ export function Comments({ identifier, composerAtBottom = false }: { identifier:
           </form>
         ) : (
           <p className="setting-hint">
-            <Link className="link" to="/settings">Log in to archive.org in Settings</Link> to comment.
+            {account.available ? (
+              <><Link className="link" to="/settings">Log in to archive.org in Settings</Link> to comment.</>
+            ) : (
+              'Posting comments works in the desktop app for now.'
+            )}
           </p>
         )}
       </footer>

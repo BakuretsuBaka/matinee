@@ -11,6 +11,8 @@ import { library, useLibrary } from '../store/library';
 import { Link } from 'react-router-dom';
 import { account, cleanError, useAccount } from '../api/account';
 import Icon from '../components/Icon';
+import { APP_VERSION, isAndroid, openExternal } from '../platform';
+import { useAndroidUpdate } from '../api/androidUpdate';
 
 function updateText(u?: UpdateStatus) {
   if (!u) return 'Updates are only available in the desktop app.';
@@ -28,6 +30,36 @@ function updateText(u?: UpdateStatus) {
 
 const TMDB_SIGNUP = 'https://www.themoviedb.org/settings/api';
 const IA_SIGNUP = 'https://archive.org/account/signup';
+
+const RELEASES_PAGE = 'https://github.com/BakuretsuBaka/matinee/releases';
+
+/** Android: no self-updating, so offer the latest release's APK. */
+function AndroidUpdatesCard() {
+  const { update, checking, recheck } = useAndroidUpdate();
+  return (
+    <section className="settings-card">
+      <h2>Updates</h2>
+      <p>
+        Matinee checks for a new version when it starts. Installing one downloads the new APK; open it and
+        Android updates the app, keeping your lists, history and settings.
+      </p>
+      <div className="cache-row">
+        <span>
+          Version {APP_VERSION}.{' '}
+          {checking ? 'Checking…' : update ? `Version ${update.version} is available.` : "You're up to date."}
+        </span>
+        <span className="row-actions">
+          {update ? (
+            <button className="btn primary small" onClick={() => openExternal(update.apkUrl)}>Download {update.version}</button>
+          ) : (
+            <button className="btn ghost small" disabled={checking} onClick={recheck}>Check for updates</button>
+          )}
+          <button className="btn ghost small" onClick={() => openExternal(RELEASES_PAGE)}>Release notes</button>
+        </span>
+      </div>
+    </section>
+  );
+}
 
 /** Mature-content filter and watch history. */
 function ContentCard() {
@@ -130,7 +162,7 @@ function AccountCard() {
           {error && <div className="status error">{error}</div>}
           <p className="setting-hint">
             No account?{' '}
-            <a className="link" href={IA_SIGNUP} onClick={(e) => { e.preventDefault(); window.native?.openExternal(IA_SIGNUP); }}>
+            <a className="link" href={IA_SIGNUP} onClick={(e) => { e.preventDefault(); openExternal(IA_SIGNUP); }}>
               Sign up at archive.org
             </a>
             .
@@ -209,7 +241,7 @@ export default function SettingsPage() {
         <p>
           For better coverage you can add a key from The Movie Database (TMDb). Matinee then tries TMDb first and
           falls back to Wikidata. Get a key at{' '}
-          <a className="link" href={TMDB_SIGNUP} onClick={(e) => { e.preventDefault(); window.open(TMDB_SIGNUP); }}>
+          <a className="link" href={TMDB_SIGNUP} onClick={(e) => { e.preventDefault(); openExternal(TMDB_SIGNUP); }}>
             themoviedb.org → Settings → API
           </a>
           . Either the “API Key” or the “API Read Access Token” works.
@@ -354,6 +386,7 @@ export default function SettingsPage() {
         )}
       </section>
 
+      {isAndroid ? <AndroidUpdatesCard /> : (
       <section className="settings-card">
         <h2>Updates</h2>
         <p>
@@ -378,7 +411,9 @@ export default function SettingsPage() {
           </span>
         </div>
       </section>
+      )}
 
+      {!isAndroid && (
       <section className="settings-card">
         <h2>Keyboard shortcuts</h2>
         <dl className="shortcuts">
@@ -399,6 +434,7 @@ export default function SettingsPage() {
           ))}
         </dl>
       </section>
+      )}
 
       <section className="settings-card">
         <h2>About</h2>
