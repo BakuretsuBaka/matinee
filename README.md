@@ -1,34 +1,64 @@
 # Matinee
 
-A streaming-style desktop app (Electron + React + TypeScript) for browsing and watching the
-public-domain films, cartoons and classic TV on the [Internet Archive](https://archive.org/details/movies).
+A streaming-style app (Electron + React + TypeScript) for browsing and watching the public-domain films,
+cartoons, classic TV and videos on the [Internet Archive](https://archive.org/details/movies).
 
-Runs on macOS (Intel + Apple Silicon), Windows and Linux.
+Runs on macOS (Intel + Apple Silicon), Windows, Linux and **Android**.
 
-## Features (v0.1)
+## Features
 
-- Home screen with a featured banner and lazily loaded rows (trending, all-time favourites, sci-fi & horror,
-  film noir, comedy, silent films, westerns, cartoons, classic TV, shorts, Prelinger ephemeral films…)
-- Browse pages with infinite scroll and sorting (trending, most watched, recently added, newest/oldest, A–Z)
-- Search-as-you-type across titles, subjects, creators and descriptions
-- Title pages with description, tags, episode/part lists for multi-video items and "More like this"
-- Player: picks the best browser-playable rendition (H.264 MP4), converts `.srt` subtitles to WebVTT,
-  resumes where you left off, auto-advances to the next part, keyboard shortcuts (space/k, ←/→, f, m, Esc)
-- "My List" and "Continue watching", stored locally
-- **Downloads** for offline viewing (title page → ⬇ Download, or per episode): direct downloads resume after
-  pauses and restarts; downloaded titles play from disk (with subtitles) even with no internet.
-  Optional **BitTorrent** in Settings (off / fallback if a direct download fails / prefer), using the `.torrent`
-  archive.org publishes for each item (archive.org's servers are web seeds, so it works without other peers),
-  plus **Seed downloaded files** to share finished downloads while the app is open. Torrents download
-  sequentially (a partial download plays from the start).
-- **Streaming fallback:** with BitTorrent enabled, if streaming from archive.org fails or stalls for 20 s,
-  the player switches to streaming the same file over BitTorrent (seeking works; temporary cache is deleted
-  when you stop watching).
-- Posters and backdrops with **no setup**, from Wikidata + Wikimedia Commons: films are matched by IMDb ID when
-  the archive.org description links one, otherwise by exact title + release year (±1). Portrait images become
-  poster cards, wide stills become banner backdrops; anything uncertain keeps the archive.org thumbnail.
-  Optionally add a [TMDb](https://www.themoviedb.org) key in **Settings (⚙)** for better coverage (TMDb first,
-  Wikidata as fallback). Matches are cached locally.
+**Watching**
+- **For you** (the default start page): a YouTube-style feed of archive.org videos with a guide sidebar,
+  topic chips and a Shorts shelf, ranked by on-device recommendations from what you watch (nothing leaves
+  your computer). The start page can be changed in Settings.
+- **TV**: a home screen with a featured banner and rows (trending, all-time favourites, sci-fi & horror,
+  film noir, comedy, silent films, westerns, cartoons, classic TV, Prelinger ephemeral films…)
+- **Shorts**: a vertical swipe feed of short clips from across archive.org; likes and dislikes shape it
+- Browse categories with infinite scroll and sorting, plus search-as-you-type across titles, subjects,
+  creators and descriptions
+- Title pages with description, tags, episode/part lists and "More like this"; **creator pages** with
+  everything an uploader has posted (popular or latest)
+- **Plays any video format:** files Chromium can't decode (MPEG-2, AVI, WMV, MKV, …) are converted on the fly
+  by a bundled ffmpeg, with seeking
+- **Audio tracks and subtitles:** when an uploaded original (e.g. an MKV) has dubs or embedded subtitles that
+  the archive.org MP4 copy lacks, pick them from the player's track menu. Text and picture subtitles both work,
+  and your language choice is remembered for other videos. Separate `.srt` files are shown as well.
+- Resumes where you left off, auto-advances to the next part, keyboard shortcuts (space/k, ←/→, f, m, Esc)
+
+**Your stuff** (stored locally)
+- My List, Continue watching and a **History** page (grouped by day, searchable; can be paused or cleared
+  in Settings)
+- **Comments**: read reviews on any item; sign in with an archive.org account (Settings) to post
+- **Mature filter**, on by default: keeps porn and similar spam out of feeds, search and suggestions
+
+**Downloads** (desktop)
+- Title page → ⬇ Download, or per episode. Direct downloads resume after pauses and restarts; downloaded titles
+  play from disk (with subtitles) with no internet.
+- Optional **BitTorrent** in Settings (off / fallback / prefer), using the `.torrent` archive.org publishes for
+  each item (archive.org's servers are web seeds, so it works without other peers), plus **Seed downloaded
+  files**. Torrents download sequentially, so a partial download plays from the start.
+- **Streaming fallback:** with BitTorrent on, if streaming from archive.org fails or stalls for 20 s the player
+  switches to the same file over BitTorrent.
+
+**Artwork** with no setup, from Wikidata + Wikimedia Commons: films are matched by IMDb ID when the description
+links one, otherwise by exact title + year (±1); anything uncertain keeps the archive.org thumbnail.
+[TMDb](https://www.themoviedb.org) is used first when available (see below). Matches are cached locally.
+
+## Android
+
+Every release includes an APK (`Matinee-<version>.apk`). On your phone, open the
+[latest release](https://github.com/BakuretsuBaka/matinee/releases/latest), download the `.apk` and allow
+installs from your browser when Android asks. The app checks for new releases and shows a banner to update.
+
+The phone layout has a bottom tab bar. Not available on Android yet: downloads, BitTorrent, the ffmpeg
+converter (so formats the phone can't play natively, and tracks from MKV originals, don't work) and posting
+comments.
+
+The APK is a [Capacitor](https://capacitorjs.com) wrapper around the same web UI (`android/`,
+`capacitor.config.ts`). Every release is signed with the same key, so updates install over the old version and
+keep your data. CI reads the key from the `ANDROID_KEYSTORE` (base64 PKCS12, alias `matinee`) and
+`ANDROID_KEYSTORE_PASSWORD` repository secrets; without them it signs with a throwaway key and warns.
+**Keep a backup of the keystore**: if it's lost, new APKs can't update existing installs.
 
 ## TMDb token
 
@@ -38,27 +68,36 @@ one in `src/config.ts`. A `VITE_TMDB_TOKEN` build variable or a key pasted in Se
 
 ## Develop
 
-Requires Node.js 20+.
+Requires Node.js 20+ (the Capacitor CLI for Android needs Node 24+).
 
 ```bash
 npm install
 npm run dev        # Vite dev server + Electron with hot reload
 ```
 
-`npm run build && npm start` runs the production bundle.
+`npm run build && npm start` runs the production bundle. For local playback of formats Chromium can't decode,
+put an ffmpeg binary at `vendor/ffmpeg/<platform>-<arch>/ffmpeg` (CI fetches these for releases).
+
+Android (needs the Android SDK and JDK 21):
+
+```bash
+npm run build && npx cap sync android
+cd android && ./gradlew assembleDebug
+```
 
 ## Download & updates
 
-Every push to `main` builds the app on GitHub Actions for macOS (Intel + Apple Silicon), Windows and Linux and
-publishes it as a GitHub Release (`v0.1.<build number>`). Download installers from the
+Every push to `main` builds the app on GitHub Actions for macOS (Intel + Apple Silicon), Windows, Linux and
+Android and publishes it as a GitHub Release (`v0.1.<build number>`). Download from the
 [latest release](https://github.com/BakuretsuBaka/matinee/releases/latest).
 
-Installed apps update themselves: they check on launch and every 6 hours, download in the background and show a
-"Restart now" prompt (Settings → Updates has a manual check).
+Installed desktop apps update themselves: they check on launch and every 6 hours, download in the background and
+show a "Restart now" prompt (Settings → Updates has a manual check).
 
 - **Windows / Linux (AppImage, .deb):** electron-updater.
 - **macOS:** a small built-in updater (`electron/updater.cjs`) that swaps the app bundle in place, because Apple's
   updater only works with signed apps. Keep Matinee in your Applications folder (not running from the .dmg).
+- **Android:** an in-app banner links to the new APK.
 
 The macOS builds are unsigned: the first time, right-click → Open to get past Gatekeeper.
 
@@ -80,14 +119,17 @@ a Developer ID certificate.
 
 | Piece | File |
 | --- | --- |
-| archive.org API client (search, metadata, file selection, subtitles) | `src/api/archive.ts` |
-| Home-screen rows / browse categories (each is a saved search) | `src/api/catalog.ts` |
-| My List + watch progress | `src/store/library.ts` |
-| Artwork cache + source selection | `src/api/artwork.ts` |
-| Wikidata / Commons artwork (default, keyless) | `src/api/wikidata.ts` |
-| TMDb artwork (optional key) | `src/api/tmdb.ts` |
-| Electron main process; all network calls go through it, restricted to `*.archive.org` | `electron/main.cjs` |
+| archive.org API client (search, metadata, file selection, subtitles, mature filter) | `src/api/archive.ts` |
+| TV rows / browse categories (each is a saved search) | `src/api/catalog.ts` |
+| My List, watch progress, History | `src/store/library.ts` |
+| Preferences (mature filter, history, track languages) | `src/store/prefs.ts` |
+| Playing through the converter; audio/subtitle track choice | `src/api/transcode.ts`, `src/api/tracks.ts` |
+| Artwork cache + sources (Wikidata/Commons, TMDb) | `src/api/artwork.ts`, `wikidata.ts`, `tmdb.ts` |
+| Android platform helpers and update check | `src/platform.ts`, `src/api/androidUpdate.ts` |
+| Electron main process; network calls go through it, restricted to `*.archive.org` | `electron/main.cjs` |
 | Downloads, BitTorrent, seeding, `matinee-media://` local playback | `electron/downloads.cjs` |
+| ffmpeg conversion, track probing, subtitle export | `electron/transcode.cjs` |
+| archive.org sign-in and comments | `electron/account.cjs` |
 | Auto-updater | `electron/updater.cjs` |
 
 APIs used: `advancedsearch.php` (search), `/metadata/{id}` (files + details), `/services/img/{id}` (thumbnails),
@@ -98,13 +140,13 @@ saves a screenshot after a few seconds and quits.
 
 ## Roadmap ideas
 
-- libmpv playback (as in [Plezy](https://github.com/edde746/plezy)) for MPEG-2/Theora/AVI originals Chromium can't decode
-- Artwork for items TMDb doesn't know (frame grabs from `*.thumbs/`)
+- Downloads and the ffmpeg converter on Android
+- Artwork for items TMDb and Wikidata don't know (frame grabs from `*.thumbs/`)
 - Gamepad / TV-remote (D-pad) navigation and a 10-foot UI mode
-- Downloads for offline viewing, archive.org account login for favourites sync
-- Auto-update via electron-updater, GitHub Actions release matrix
+- Syncing My List with archive.org favourites
 
 ---
 
 Artwork from Wikimedia Commons is used under each file's licence (mostly public domain).
 This product uses the TMDB API but is not endorsed or certified by TMDB.
+ffmpeg binaries come from the [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static) project (GPL).
