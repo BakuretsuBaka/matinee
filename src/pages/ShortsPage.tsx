@@ -96,6 +96,7 @@ export default function ShortsPage() {
     return () => clearTimeout(t);
   }, [shorts.length]);
 
+  const anim = useRef<{ target: number } | undefined>(undefined);
   const slide = (i: number) => feed.current?.querySelectorAll('.short-slide[data-index]')[i];
 
   // once the slides exist, jump to the starting clip (before the observer below starts watching)
@@ -110,6 +111,8 @@ export default function ShortsPage() {
     if (!root || !ready) return;
     const io = new IntersectionObserver(
       (entries) => {
+        // while scrolling to a clip, it becomes active when it lands (see below), not half-way
+        if (anim.current) return;
         for (const e of entries) if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.index));
       },
       { root, threshold: 0.6 },
@@ -118,10 +121,43 @@ export default function ShortsPage() {
     return () => io.disconnect();
   }, [ready, shorts.length]);
 
+  // Moving one clip uses the browser's smooth scrolling (it runs off the main thread). The next clip starts
+  // when the scroll lands rather than half-way, so starting a video doesn't stutter the animation.
   const go = (delta: number) => {
-    const i = Math.min(Math.max(active + delta, 0), shorts.length - 1);
-    if (i !== active) slide(i)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const from = anim.current?.target ?? active;
+    const i = Math.min(Math.max(from + delta, 0), shorts.length - 1);
+    if (i === from) return;
+    anim.current = { target: i };
+    slide(i)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
+
+  // the landing point, after our own scroll or a swipe
+  useEffect(() => {
+    const root = feed.current;
+    if (!root || !ready) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const land = () => {
+      clearTimeout(timer);
+      const h = (slide(0) as HTMLElement | undefined)?.offsetHeight;
+      if (h) setActive(Math.round(root.scrollTop / h));
+      anim.current = undefined;
+    };
+    // browsers without a scrollend event: land once scrolling has been quiet for a moment
+    const onScroll = () => {
+      if ('onscrollend' in window) return;
+      clearTimeout(timer);
+      timer = setTimeout(land, 120);
+    };
+    root.addEventListener('scrollend', land);
+    root.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      root.removeEventListener('scrollend', land);
+      root.removeEventListener('scroll', onScroll);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+
   const goRef = useRef(go);
   goRef.current = go;
 
