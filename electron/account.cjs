@@ -107,7 +107,8 @@ async function postReview(identifier, review) {
   if (!account) throw new Error('Log in to your archive.org account in Settings first.');
   if (!IDENTIFIER.test(String(identifier))) throw new Error('Invalid item.');
   const body = String(review?.body ?? '').trim();
-  const title = String(review?.title ?? '').trim() || body.slice(0, 60);
+  const title = String(review?.title ?? '').trim();
+  if (!title) throw new Error('Give your comment a subject.');
   if (!body) throw new Error('Write something first.');
   const payload = { title: title.slice(0, 255), body: body.slice(0, 5000) };
   const stars = Number(review?.stars);

@@ -32,6 +32,7 @@ export function Comments({ identifier, composerAtBottom = false }: { identifier:
   const { reviews, loading, error } = useReviews(identifier);
   const me = useAccount();
   const mine = me.loggedIn ? reviews?.find((r) => r.reviewer === me.screenname) : undefined;
+  const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [stars, setStars] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -43,17 +44,20 @@ export function Comments({ identifier, composerAtBottom = false }: { identifier:
 
   // a new clip: start a fresh draft (or your existing comment, to edit)
   useEffect(() => {
+    setSubject('');
     setBody('');
     setStars(0);
     setPostError(undefined);
     setShowAll(false);
   }, [identifier]);
 
+  const canSend = !!subject.trim() && !!body.trim();
   const send = async () => {
     setBusy(true);
     setPostError(undefined);
     try {
-      await postReview(identifier, { body, stars: stars || undefined });
+      await postReview(identifier, { title: subject, body, stars: stars || undefined });
+      setSubject('');
       setBody('');
       setStars(0);
     } catch (e) {
@@ -77,7 +81,7 @@ export function Comments({ identifier, composerAtBottom = false }: { identifier:
               <span>{when(r.date)}</span>
               {r.stars ? <span className="comment-stars" title={`${r.stars} of 5`}>{'★'.repeat(r.stars)}</span> : null}
             </div>
-            {/* archive.org reviews have a title; skip it when it's just the start of the text */}
+            {/* archive.org reviews have a subject; skip it when it's just the start of the text (older comments made here) */}
             {r.title && !r.body.startsWith(r.title) && <div className="comment-title">{r.title}</div>}
             <p>{r.body}</p>
             </div>
@@ -97,9 +101,17 @@ export function Comments({ identifier, composerAtBottom = false }: { identifier:
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (body.trim()) send();
+              if (canSend) send();
             }}
           >
+            <input
+              className="comment-subject"
+              placeholder="Subject"
+              value={subject}
+              maxLength={255}
+              onChange={(e) => setSubject(e.target.value)}
+              aria-label="Subject"
+            />
             <textarea
               placeholder={mine ? 'Edit your comment (replaces it)…' : `Comment as ${me.screenname}…`}
               value={body}
@@ -107,7 +119,7 @@ export function Comments({ identifier, composerAtBottom = false }: { identifier:
               rows={3}
               onChange={(e) => setBody(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && body.trim()) send();
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && canSend) send();
               }}
             />
             <div className="comment-compose-row">
@@ -124,7 +136,7 @@ export function Comments({ identifier, composerAtBottom = false }: { identifier:
                   </button>
                 ))}
               </span>
-              <button className="btn primary small" type="submit" disabled={busy || !body.trim()}>
+              <button className="btn primary small" type="submit" disabled={busy || !canSend}>
                 {busy ? 'Posting…' : mine ? 'Replace' : 'Post'}
               </button>
             </div>

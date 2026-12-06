@@ -326,6 +326,8 @@ body:has(.shorts-page) .navbar { background: #000; }
 .comments footer { padding: 12px 18px 16px; border-top: 1px solid #24242d; }
 .comments textarea { width: 100%; resize: vertical; min-height: 64px; padding: 10px 12px; border-radius: var(--radius); background: #0b0b0f; border: 1px solid #3a3a44; outline: none; font: inherit; font-size: 14px; color: inherit; }
 .comments textarea:focus { border-color: var(--fg); }
+.comments .comment-subject { width: 100%; margin-bottom: 8px; padding: 10px 12px; border-radius: var(--radius); background: #0b0b0f; border: 1px solid #3a3a44; outline: none; font: inherit; font-size: 14px; font-weight: 600; color: inherit; }
+.comments .comment-subject:focus { border-color: var(--fg); }
 .comment-compose-row { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 6px; }
 .star-picker button { background: none; border: 0; padding: 0 2px; font-size: 18px; color: #3a3a44; cursor: pointer; }
 .star-picker button.on, .star-picker button:hover { color: var(--accent); }
