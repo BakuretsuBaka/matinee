@@ -672,3 +672,19 @@ span.yt-pill button { display: inline-flex; align-items: center; gap: 6px; }
 .tv-mode .navbar nav { font-size: 16px; gap: 22px; white-space: nowrap; }
 .tv-mode .poster-remove { display: none; }
 .tv-mode .hero-content p { font-size: 18px; }
+
+/* ---------- Upload ---------- */
+.upload-file { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 16px 0 4px; }
+.upload-name { color: var(--fg); word-break: break-all; }
+.upload-form { display: grid; gap: 14px; margin-top: 18px; }
+.upload-form label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.upload-form input:not(.toggle), .upload-form textarea, .upload-form select, .text-input { padding: 10px 12px; border-radius: var(--radius); background: #0f0f14; border: 1px solid #3a3a44; outline: none; color: var(--fg); font: inherit; font-size: 14px; }
+.upload-form textarea { resize: vertical; }
+.upload-form input:focus, .upload-form textarea:focus, .upload-form select:focus, .text-input:focus { border-color: var(--fg); }
+.upload-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.upload-form .upload-rights { display: flex; align-items: flex-start; gap: 10px; color: #c8c8d0; font-size: 14px; }
+.upload-form .btn { justify-self: start; }
+.text-input { width: 200px; max-width: 100%; }
+.setting-row.sub.disabled .text-input { opacity: .6; }
+.dl-status.error { color: #ff8a80; }
+@media (max-width: 640px) { .upload-two { grid-template-columns: 1fr; } }

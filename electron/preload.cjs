@@ -55,5 +55,22 @@ contextBridge.exposeInMainWorld('native', {
       return () => ipcRenderer.removeListener('account:changed', listener);
     },
   },
+  upload: {
+    list: () => ipcRenderer.invoke('upload:list'),
+    pick: () => ipcRenderer.invoke('upload:pick'),
+    start: (req) => ipcRenderer.invoke('upload:start', req),
+    cancel: (id) => ipcRenderer.invoke('upload:cancel', id),
+    forget: (id) => ipcRenderer.invoke('upload:forget', id),
+    onChange: (cb) => {
+      const listener = (_e, jobs) => cb(jobs);
+      ipcRenderer.on('upload:changed', listener);
+      return () => ipcRenderer.removeListener('upload:changed', listener);
+    },
+  },
+  network: {
+    get: () => ipcRenderer.invoke('network:get'),
+    set: (patch) => ipcRenderer.invoke('network:set', patch),
+    test: () => ipcRenderer.invoke('network:test'),
+  },
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
 });

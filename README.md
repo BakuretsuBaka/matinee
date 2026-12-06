@@ -42,6 +42,13 @@ Runs on macOS (Intel + Apple Silicon), Windows, Linux and **Android**.
 - My List, Continue watching and a **History** page (grouped by day, searchable; can be paused or cleared
   in Settings)
 - **Comments**: read reviews on any item; sign in with an archive.org account (Settings) to post
+- **Upload** (desktop, when signed in): share your own video on archive.org from the Upload page (title,
+  description, tags, creator, date, licence). It goes to the Community Video collection under your account
+  through archive.org's S3 API, with progress, cancel and automatic retries; archive.org then makes its streaming
+  copies and the video appears in Matinee. You confirm you have the right to share it first.
+- **Tor** (desktop, Settings → Privacy): route all of Matinee's traffic through a Tor SOCKS proxy on your computer
+  (the `tor` service or Tor Browser; Matinee doesn't bundle Tor), optionally reaching archive.org through its
+  onion address. It fails closed if Tor isn't running, and BitTorrent is turned off while it's on.
 - **Favourites sync** (desktop, when signed in): My List and your archive.org "Favorites" list are kept the
   same both ways; Matinee leaves books, audio and other non-video favourites alone. Can be turned off in Settings.
 - **Mature filter**, on by default: keeps porn and similar spam out of feeds, search and suggestions
@@ -155,6 +162,8 @@ a Developer ID certificate.
 | Downloads, BitTorrent, seeding, `matinee-media://` local playback | `electron/downloads.cjs` |
 | ffmpeg conversion, track probing, subtitle export | `electron/transcode.cjs` |
 | archive.org sign-in, comments and favourites | `electron/account.cjs` |
+| Uploading videos to archive.org (S3 API) | `electron/upload.cjs`, `src/pages/UploadPage.tsx` |
+| Tor / proxy settings, onion address | `electron/network.cjs` |
 | Auto-updater | `electron/updater.cjs` |
 
 APIs used: `advancedsearch.php` (search), `/metadata/{id}` (files + details), `/services/img/{id}` (thumbnails),

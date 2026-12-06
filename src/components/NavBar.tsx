@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { CHANNELS } from '../api/catalog';
 import { downloadsApi, useDownloads } from '../api/downloads';
+import { uploadAvailable } from '../api/upload';
+import { useAccount } from '../api/account';
 import Icon from './Icon';
 
 export default function NavBar() {
@@ -26,6 +28,7 @@ export default function NavBar() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const downloads = useDownloads();
+  const me = useAccount();
   const activeDownloads = downloads?.records.filter((r) => r.status === 'downloading' || r.status === 'queued').length ?? 0;
 
   // Browse menu: opens on hover or click; closes after a short grace period so moving the mouse
@@ -94,6 +97,7 @@ export default function NavBar() {
         </div>
         <NavLink to="/shorts">Shorts</NavLink>
         <NavLink to="/my-list">My List</NavLink>
+        {uploadAvailable && me.loggedIn && <NavLink to="/upload">Upload</NavLink>}
         {downloadsApi && (
           <NavLink to="/downloads">
             Downloads{activeDownloads > 0 && <span className="nav-badge">{activeDownloads}</span>}

@@ -14,6 +14,7 @@ const Module = require('node:module');
 const path = require('node:path');
 const { Readable } = require('node:stream');
 const { transcodeResponse, framePath } = require('./transcode.cjs');
+const { torOn, onChange: onNetworkChange } = require('./network.cjs');
 
 const IA = 'https://archive.org';
 const MAX_ACTIVE = 2;
@@ -94,10 +95,13 @@ function emit() {
   }, 300);
 }
 
+const torrentMode = () => (torOn() ? 'off' : settings.torrentMode);
+
 function listState() {
   return {
     records: Object.values(index).sort((a, b) => b.addedAt - a.addedAt),
-    settings,
+    // BitTorrent can't go through Tor, so it's off while Tor is on (the saved choice comes back after)
+    settings: { ...settings, torrentMode: torrentMode(), torBlocked: torOn() },
     seeding: seedingStats(),
   };
 }
@@ -119,7 +123,7 @@ async function run(rec) {
   rec.status = 'downloading';
   delete rec.error;
   emit();
-  const order = settings.torrentMode === 'prefer' ? ['torrent', 'http'] : settings.torrentMode === 'fallback' ? ['http', 'torrent'] : ['http'];
+  const order = torrentMode() === 'prefer' ? ['torrent', 'http'] : torrentMode() === 'fallback' ? ['http', 'torrent'] : ['http'];
   let lastErr;
   try {
     for (const method of order) {
@@ -364,7 +368,7 @@ function cleanupTorrentLeftovers(identifier) {
   }
 }
 
-const shouldSeed = () => settings.torrentMode !== 'off' && settings.seed;
+const shouldSeed = () => torrentMode() !== 'off' && settings.seed;
 
 async function startSeeding() {
   if (!shouldSeed()) return;
@@ -569,7 +573,7 @@ function serveFile(file, request) {
 
 /** Stream a file straight out of an item's torrent (player fallback when archive.org streaming fails). */
 async function serveTorrentStream(identifier, file, request) {
-  if (settings.torrentMode === 'off') return new Response('BitTorrent is off', { status: 403 });
+  if (torrentMode() === 'off') return new Response('BitTorrent is off', { status: 403 });
   if (!SAFE_ID.test(identifier)) return new Response('Bad identifier', { status: 400 });
   streaming.add(identifier);
   const t = await getTorrent(identifier, streamRoot());
@@ -653,6 +657,7 @@ function registerProtocol() {
 
 function initDownloads() {
   loadState();
+  onNetworkChange(() => emit()); // the BitTorrent settings change with Tor
   fs.rmSync(streamRoot(), { recursive: true, force: true }); // leftovers from a crash
   registerProtocol();
   ipcMain.handle('downloads:list', () => listState());

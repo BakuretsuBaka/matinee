@@ -202,4 +202,7 @@ function initAccount() {
   ipcMain.handle('favorites:remove', (_e, identifier) => favoritesRemove(identifier));
 }
 
-module.exports = { initAccount };
+/** The logged-in account's keys, for other main-process modules (uploads). Never sent to the renderer. */
+const accountKeys = () => (account ? { ...account } : undefined);
+
+module.exports = { initAccount, accountKeys };

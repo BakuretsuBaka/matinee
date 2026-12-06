@@ -23,6 +23,8 @@ export interface DownloadSettings {
   downloadDir: string;
   torrentMode: 'off' | 'fallback' | 'prefer';
   seed: boolean;
+  /** BitTorrent is held off because traffic goes through Tor. */
+  torBlocked?: boolean;
 }
 
 export interface DownloadState {
@@ -37,6 +39,37 @@ export interface DownloadRequest {
   year?: number;
   posterUrl?: string;
   video: { file: string; title: string; durationSec?: number; sizeBytes?: number; subtitles: { file: string; label: string; lang?: string }[] };
+}
+
+export interface NetworkSettings {
+  /** Send everything through a Tor SOCKS proxy on this computer. */
+  tor: boolean;
+  /** The proxy, "host:port" (Tor: 127.0.0.1:9050, Tor Browser: 127.0.0.1:9150). */
+  socks: string;
+  /** Reach archive.org through its onion address. */
+  onion: boolean;
+  onionHost: string;
+}
+
+export interface UploadJob {
+  id: string;
+  /** The archive.org item the video goes into (archive.org/details/<identifier>). */
+  identifier: string;
+  title: string;
+  fileName: string;
+  size: number;
+  sent: number;
+  status: 'queued' | 'uploading' | 'done' | 'error' | 'cancelled';
+  error?: string;
+  addedAt: number;
+  finishedAt?: number;
+}
+
+export interface UploadRequest {
+  token: string;
+  /** The uploader confirms they may share the video. */
+  rights: boolean;
+  meta: { title: string; description?: string; subjects?: string[]; creator?: string; date?: string; license?: string };
 }
 
 export interface AccountStatus {
@@ -128,6 +161,20 @@ declare global {
         addFavorite: (identifier: string) => Promise<void>;
         removeFavorite: (identifier: string) => Promise<void>;
         onChange: (cb: (s: AccountStatus) => void) => () => void;
+      };
+      upload: {
+        list: () => Promise<UploadJob[]>;
+        /** Opens the system file picker; `token` stands for the chosen file (the page never sees its path). */
+        pick: () => Promise<{ token: string; name: string; size: number } | undefined>;
+        start: (req: UploadRequest) => Promise<UploadJob>;
+        cancel: (id: string) => Promise<void>;
+        forget: (id: string) => Promise<void>;
+        onChange: (cb: (jobs: UploadJob[]) => void) => () => void;
+      };
+      network: {
+        get: () => Promise<NetworkSettings>;
+        set: (patch: Partial<Pick<NetworkSettings, 'tor' | 'socks' | 'onion'>>) => Promise<NetworkSettings>;
+        test: () => Promise<{ tor?: boolean; onion?: boolean; error?: string }>;
       };
       openExternal: (url: string) => Promise<void>;
     };

@@ -20,6 +20,7 @@ import VideosPage from './pages/VideosPage';
 import HistoryPage from './pages/HistoryPage';
 import CreatorPage from './pages/CreatorPage';
 import VideoPage from './pages/VideoPage';
+import UploadPage from './pages/UploadPage';
 
 /** Window title for the pages that don't set a more specific one themselves. */
 const SECTION_TITLES: [RegExp, string][] = [
@@ -28,6 +29,7 @@ const SECTION_TITLES: [RegExp, string][] = [
   [/^\/shorts/, 'Shorts'],
   [/^\/my-list/, 'My List'],
   [/^\/downloads/, 'Downloads'],
+  [/^\/upload/, 'Upload'],
   [/^\/settings/, 'Settings'],
   [/^\/search/, 'Search'],
   [/^\/history/, 'History'],
@@ -65,6 +67,7 @@ export default function App() {
             <Route path="/my-list" element={<MyListPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/downloads" element={<DownloadsPage />} />
+            <Route path="/upload" element={<UploadPage />} />
             <Route path="/title/:id" element={<TitlePage />} />
             <Route path="/watch/:id" element={<WatchPage />} />
             <Route path="/shorts" element={<ShortsPage />} />

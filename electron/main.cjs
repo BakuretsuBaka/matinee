@@ -6,6 +6,8 @@ const { initUpdater } = require('./updater.cjs');
 const { initDownloads, shutdownDownloads } = require('./downloads.cjs'); // also registers matinee-media://
 const { initAccount } = require('./account.cjs');
 const { initTranscode } = require('./transcode.cjs');
+const { initNetwork } = require('./network.cjs');
+const { initUpload } = require('./upload.cjs');
 
 const ALLOWED_HOSTS = /(^|\.)archive\.org$/;
 
@@ -139,13 +141,15 @@ function createWindow() {
   }
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // packaged apps get their icon from electron-builder; in `npm run dev` show it in the Dock too
   if (!app.isPackaged && process.platform === 'darwin') app.dock.setIcon(path.join(__dirname, '../build/icon.png'));
+  await initNetwork(); // the proxy (Tor) is in place before anything connects
   initUpdater();
   initDownloads();
   initAccount();
   initTranscode();
+  initUpload();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

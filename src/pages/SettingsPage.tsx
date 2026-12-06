@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { UpdateStatus } from '../global';
+import { useEffect } from 'react';
+import type { NetworkSettings, UpdateStatus } from '../global';
 import { artworkCacheStats, clearArtworkCache } from '../api/artwork';
 import { useUpdateStatus } from '../updates';
 import { formatBytes, useDownloads } from '../api/downloads';
@@ -82,6 +83,97 @@ function TvCard() {
         </div>
         <input type="checkbox" className="toggle" checked={prefs.tvMode ?? auto} onChange={(e) => setPref('tvMode', e.target.checked)} />
       </label>
+    </section>
+  );
+}
+
+/** Route everything through Tor (desktop app). */
+function PrivacyCard() {
+  const [net, setNet] = useState<NetworkSettings>();
+  const [socks, setSocks] = useState('');
+  const [error, setError] = useState<string>();
+  const [test, setTest] = useState<{ kind: 'ok' | 'error' | 'busy'; text: string }>();
+  useEffect(() => {
+    window.native?.network?.get().then((n) => {
+      setNet(n);
+      setSocks(n.socks);
+    }, () => undefined);
+  }, []);
+  if (!window.native?.network || !net) return null;
+
+  const change = async (patch: Partial<Pick<NetworkSettings, 'tor' | 'socks' | 'onion'>>) => {
+    setError(undefined);
+    setTest(undefined);
+    try {
+      const n = await window.native!.network.set(patch);
+      setNet(n);
+      setSocks(n.socks);
+    } catch (e) {
+      setError(cleanError(e));
+      setSocks(net.socks);
+    }
+  };
+  const runTest = async () => {
+    setTest({ kind: 'busy', text: net.onion ? 'Connecting through Tor to archive.org’s onion address… (this can take a minute)' : 'Connecting through Tor…' });
+    const r = await window.native!.network.test().catch((e) => ({ error: cleanError(e) }) as { tor?: boolean; onion?: boolean; error?: string });
+    if (r.error) setTest({ kind: 'error', text: r.error });
+    else if (net.tor && !r.tor) setTest({ kind: 'error', text: 'That proxy works but isn’t Tor (torproject.org says this connection doesn’t come from Tor).' });
+    else setTest({ kind: 'ok', text: net.tor ? `Working: you’re on Tor${r.onion ? ' and archive.org’s onion address answers' : ''}.` : 'Connected directly.' });
+  };
+
+  return (
+    <section className="settings-card">
+      <h2>Privacy</h2>
+      <label className="setting-row">
+        <div>
+          <div className="setting-label">Route through Tor</div>
+          <div className="setting-hint">
+            Sends everything Matinee does online (browsing, video, downloads, uploads, update checks) through the Tor
+            network, so archive.org and your network can’t see your address. Needs Tor running on this computer: the{' '}
+            <strong>tor</strong> service, or Tor Browser left open. If Tor isn’t there, nothing connects (it never falls
+            back to a direct connection). Slower. BitTorrent is switched off while this is on, and links that open in
+            your web browser aren’t covered.
+          </div>
+        </div>
+        <input type="checkbox" className="toggle" checked={net.tor} onChange={(e) => change({ tor: e.target.checked })} />
+      </label>
+      <div className={`setting-row sub ${net.tor ? '' : 'disabled'}`}>
+        <div>
+          <div className="setting-label">Tor proxy</div>
+          <div className="setting-hint">The tor service listens on 127.0.0.1:9050; Tor Browser on 127.0.0.1:9150.</div>
+        </div>
+        <input
+          className="text-input"
+          list="tor-proxies"
+          value={socks}
+          disabled={!net.tor}
+          spellCheck={false}
+          onChange={(e) => setSocks(e.target.value)}
+          onBlur={() => socks !== net.socks && change({ socks })}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        />
+        <datalist id="tor-proxies">
+          <option value="127.0.0.1:9050" label="Tor service" />
+          <option value="127.0.0.1:9150" label="Tor Browser" />
+        </datalist>
+      </div>
+      <label className={`setting-row sub ${net.tor ? '' : 'disabled'}`}>
+        <div>
+          <div className="setting-label">Use archive.org’s onion address</div>
+          <div className="setting-hint">
+            Reaches archive.org through its hidden service ({net.onionHost.slice(0, 12)}….onion), so those requests never leave the Tor
+            network. Video files and uploads come from other archive.org servers, which have no onion address, and go through a Tor exit
+            as usual.
+          </div>
+        </div>
+        <input type="checkbox" className="toggle" checked={net.onion} disabled={!net.tor} onChange={(e) => change({ onion: e.target.checked })} />
+      </label>
+      <div className="cache-row">
+        <span>{net.tor ? 'Check that Tor is reachable.' : 'Tor is off.'}</span>
+        <button className="btn ghost small" onClick={runTest} disabled={!net.tor || test?.kind === 'busy'}>Test connection</button>
+      </div>
+      {test && <div className={`status ${test.kind}`}>{test.text}</div>}
+      {error && <div className="status error">{error}</div>}
     </section>
   );
 }
@@ -209,6 +301,12 @@ function AccountCard() {
             </span>
             <button className="btn ghost small" onClick={() => account.logout()}>Log out</button>
           </div>
+          {window.native?.upload && (
+            <div className="cache-row">
+              <span>Share your own videos on archive.org.</span>
+              <Link className="btn ghost small" to="/upload">Upload a video</Link>
+            </div>
+          )}
           <FavoritesSyncRow />
         </>
       ) : (
@@ -301,6 +399,7 @@ export default function SettingsPage() {
       </section>
 
       <ContentCard />
+      <PrivacyCard />
       <TvCard />
 
       <section className="settings-card">
@@ -379,6 +478,8 @@ export default function SettingsPage() {
             </div>
             <select
               value={dls.torrentMode}
+              disabled={dls.torBlocked}
+              title={dls.torBlocked ? 'BitTorrent can’t go through Tor, so it’s off while Tor is on' : undefined}
               onChange={(e) => window.native!.downloads.setSettings({ torrentMode: e.target.value as typeof dls.torrentMode })}
             >
               <option value="off">Off (direct downloads only)</option>
