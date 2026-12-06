@@ -188,11 +188,6 @@ export default function VideoPage() {
         <h1 className="yt-title" title={item.title}>{displayTitle(item.title)}</h1>
         <div className="yt-row">
           <div className="yt-channel">
-            {item.creator ? (
-              <Link to={`/creator/${encodeURIComponent(item.creator)}`} className="yt-avatar" title={`More from ${item.creator}`}>
-                {item.creator.trim()[0]?.toUpperCase()}
-              </Link>
-            ) : null}
             <div>
               <div className="yt-creator">
                 {item.creator ? <Link to={`/creator/${encodeURIComponent(item.creator)}`}>{item.creator}</Link> : 'Unknown uploader'}

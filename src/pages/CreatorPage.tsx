@@ -28,7 +28,6 @@ export default function CreatorPage() {
   return (
     <main className="page">
       <header className="creator-head">
-        <div className="yt-avatar large" aria-hidden>{name.trim()[0]?.toUpperCase()}</div>
         <div>
           <h1>{name}</h1>
           <div className="video-by">{stats != null ? `${stats.toLocaleString()} video${stats === 1 ? '' : 's'} on archive.org` : ' '}</div>

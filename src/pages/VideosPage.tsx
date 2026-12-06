@@ -12,6 +12,7 @@ import { displayTitle } from '../api/titles';
 import { formatViews, timeAgo } from '../hooks';
 import { interests, isUnwanted, likeBoost, sampleTags, signals, tagQuery, topTags, useInterests } from '../store/interests';
 import Icon from '../components/Icon';
+import { Stars } from '../components/ItemStats';
 
 /** Every video the app can actually play (search() also leaves out restricted items). */
 export const VIDEOS_BASE = `mediatype:movies AND ${PLAYABLE_QUERY}`;
@@ -254,7 +255,6 @@ export function VideoCard({ item, compact = false, track = false }: { item: Sear
         <img src={thumbUrl(item.identifier)} alt="" loading="lazy" />
       </div>
       <div className="video-info">
-        {!compact && <div className="yt-avatar small" aria-hidden>{(item.creator ?? item.identifier).trim()[0]?.toUpperCase()}</div>}
         <div className="video-meta">
           <div className="video-title">{displayTitle(item.title)}</div>
           {item.creator && <div className="video-by">{item.creator}</div>}
@@ -262,6 +262,11 @@ export function VideoCard({ item, compact = false, track = false }: { item: Sear
             {formatViews(item.downloads)}
             {item.addeddate ? ` · ${timeAgo(item.addeddate)}` : ''}
           </div>
+          {item.rating ? (
+            <div className="video-by card-rating" title={`Average rating ${item.rating.toFixed(1)} out of 5`}>
+              <Stars rating={item.rating} /> {item.rating.toFixed(1)}
+            </div>
+          ) : null}
         </div>
       </div>
     </Link>

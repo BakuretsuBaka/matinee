@@ -21,6 +21,8 @@ export interface SearchItem {
   creator?: string;
   addeddate?: string; // ISO time it was uploaded to archive.org
   collection?: string[];
+  /** Average of the 1–5 star ratings, when it has any. */
+  rating?: number;
 }
 
 export interface SearchPage {
@@ -44,7 +46,7 @@ export const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'titleSorter asc', label: 'A–Z' },
 ];
 
-const SEARCH_FIELDS = ['identifier', 'title', 'year', 'description', 'subject', 'downloads', 'runtime', 'creator', 'addeddate', 'collection'];
+const SEARCH_FIELDS = ['identifier', 'title', 'year', 'description', 'subject', 'downloads', 'runtime', 'creator', 'addeddate', 'collection', 'avg_rating'];
 
 /** Simple LRU-ish in-memory cache so browsing back and forth doesn't refetch. */
 const cache = new Map<string, Promise<unknown>>();
@@ -86,6 +88,7 @@ function normalizeDoc(d: Record<string, unknown>): SearchItem {
     creator: first(d.creator),
     addeddate: first(d.addeddate),
     collection: asArray(d.collection),
+    rating: Number(d.avg_rating) > 0 ? Number(d.avg_rating) : undefined,
   };
 }
 
