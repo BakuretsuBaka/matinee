@@ -125,6 +125,30 @@ export function search({ query, sort = 'downloads desc', rows = 30, page = 1 }: 
   });
 }
 
+/** Views, favourites and the average star rating archive.org shows on an item's page. */
+export interface ItemStats {
+  /** Plays (archive.org counts downloads). */
+  views?: number;
+  favorites?: number;
+  /** Average of the 1–5 star ratings in the item's reviews. */
+  rating?: number;
+  /** All reviews (comments), rated or not. */
+  reviews?: number;
+}
+
+/** The metadata API has none of these; one tiny search has all of them. */
+export function getItemStats(identifier: string): Promise<ItemStats> {
+  const params = new URLSearchParams({ q: `identifier:"${identifier.replace(/["\\]/g, ' ')}"`, rows: '1', output: 'json' });
+  ['downloads', 'num_favorites', 'avg_rating', 'num_reviews'].forEach((f) => params.append('fl[]', f));
+  const url = `${IA}/advancedsearch.php?${params}`;
+  return cached(url, async () => {
+    const data = await getJson<{ response: { docs: Record<string, unknown>[] } }>(url);
+    const d = data.response.docs[0] ?? {};
+    const n = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? undefined : Number(v));
+    return { views: n(d.downloads), favorites: n(d.num_favorites), rating: n(d.avg_rating), reviews: n(d.num_reviews) };
+  });
+}
+
 /** Escape user input for a free-text Solr query. */
 export function textQuery(input: string) {
   const cleaned = input.replace(/[\\+\-!(){}[\]^"~*?:/]|&&|\|\|/g, ' ').trim();

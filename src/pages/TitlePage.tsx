@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getItem, itemPageUrl, thumbUrl, type ItemDetails } from '../api/archive';
 import DownloadButton from '../components/DownloadButton';
+import ItemStats from '../components/ItemStats';
 import { QueryRow } from '../components/Row';
 import { formatDuration, useAsync } from '../hooks';
 import { useArtworkResult } from '../api/artwork';
@@ -76,6 +77,7 @@ export default function TitlePage() {
               {[item.year, runtime, item.videos.length > 1 ? `${item.videos.length} videos` : null, item.language].filter(Boolean).join(' · ')}
             </div>
             {item.creator && <div className="meta">By {item.creator}</div>}
+            <ItemStats id={id} ratings={item.reviews.filter((r) => r.stars).length} />
             <div className="actions">
               {main ? (
                 <>

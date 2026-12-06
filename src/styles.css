@@ -688,3 +688,15 @@ span.yt-pill button { display: inline-flex; align-items: center; gap: 6px; }
 .setting-row.sub.disabled .text-input { opacity: .6; }
 .dl-status.error { color: #ff8a80; }
 @media (max-width: 640px) { .upload-two { grid-template-columns: 1fr; } }
+
+/* ---------- Item stats: rating stars, views, favourites ---------- */
+.item-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; margin: 8px 0 14px; font-size: 14px; color: var(--muted); }
+.item-stats.compact { margin: 4px 0 0; font-size: 13px; }
+.item-stats strong { color: var(--fg); font-weight: 600; }
+.stat-dot { margin: 0 7px; }
+.stat-rating { display: inline-flex; align-items: center; gap: 6px; }
+.stat-count { opacity: .8; }
+.stars { position: relative; display: inline-block; font-size: 17px; line-height: 1; letter-spacing: 1px; color: #3d3d47; white-space: nowrap; }
+.stars::before { content: '★★★★★'; }
+.stars > span { position: absolute; left: 0; top: 0; height: 100%; overflow: hidden; color: var(--accent); }
+.stars > span::before { content: '★★★★★'; letter-spacing: 1px; }

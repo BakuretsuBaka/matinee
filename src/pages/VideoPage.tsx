@@ -18,6 +18,7 @@ import Icon from '../components/Icon';
 import { openExternal } from '../platform';
 import { nativePlayer } from '../android/native';
 import { getPrefs } from '../store/prefs';
+import ItemStats from '../components/ItemStats';
 
 export default function VideoPage() {
   const { id = '' } = useParams();
@@ -200,6 +201,7 @@ export default function VideoPage() {
                 {views != null ? formatViews(views) : ''}
                 {date ? `${views != null ? ' · ' : ''}${timeAgo(date)}` : ''}
               </div>
+              <ItemStats id={id} ratings={item.reviews.filter((r) => r.stars).length} className="compact" hideViews />
             </div>
           </div>
           <div className="yt-actions">
