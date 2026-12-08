@@ -6,6 +6,8 @@ const paths = {
   play: <path d="M7 4.8v14.4a.8.8 0 0 0 1.2.7l11.4-7.2a.8.8 0 0 0 0-1.4L8.2 4.1A.8.8 0 0 0 7 4.8z" fill="currentColor" stroke="none" />,
   pause: <path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="currentColor" stroke="none" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  list: <path d="M4 6h4v3H4zM11 7.5h9M4 15h4v3H4zM11 16.5h9" />,
+  grid: <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   info: (
     <>
