@@ -4,7 +4,19 @@ import { CHANNELS } from '../api/catalog';
 import { downloadsApi, useDownloads } from '../api/downloads';
 import { uploadAvailable } from '../api/upload';
 import { useAccount } from '../api/account';
+import { getStartPage } from '../store/startPage';
 import Icon from './Icon';
+
+/**
+ * How results look for a search typed on this page: as videos (YouTube-style list) from the For you side, as
+ * posters from the TV side, and elsewhere (Settings, History…) like the start page.
+ */
+function searchView(pathname: string, params: URLSearchParams): 'videos' | 'posters' {
+  if (pathname.startsWith('/search')) return params.get('view') === 'videos' ? 'videos' : 'posters';
+  if (/^\/(videos|v|creator|shorts)(\/|$)/.test(pathname)) return 'videos';
+  if (/^\/(tv|browse|title|watch|my-list|downloads)(\/|$)/.test(pathname)) return 'posters';
+  return getStartPage() === 'tv' ? 'posters' : 'videos';
+}
 
 export default function NavBar() {
   const [params] = useSearchParams();
@@ -63,7 +75,7 @@ export default function NavBar() {
     const current = params.get('q') ?? '';
     if (q.trim() === current.trim()) return;
     const t = setTimeout(() => {
-      if (q.trim()) navigate(`/search?q=${encodeURIComponent(q.trim())}`, { replace: location.hash.startsWith('#/search') });
+      if (q.trim()) navigate(`/search?q=${encodeURIComponent(q.trim())}${searchView(pathname, params) === 'videos' ? '&view=videos' : ''}`, { replace: location.hash.startsWith('#/search') });
     }, 400);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps

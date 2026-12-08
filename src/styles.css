@@ -702,3 +702,25 @@ span.yt-pill button { display: inline-flex; align-items: center; gap: 6px; }
 
 .card-rating { display: flex; align-items: center; gap: 6px; }
 .card-rating .stars { font-size: 13px; }
+
+/* ---------- Search results as videos (YouTube-style list) ---------- */
+.video-results { display: grid; gap: 18px; max-width: 1180px; }
+.video-result { display: grid; grid-template-columns: minmax(220px, 400px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.video-result .video-thumb img { transition: transform .2s; }
+.video-result:hover .video-thumb img { transform: scale(1.03); }
+.video-result-info { min-width: 0; padding-top: 2px; }
+.video-result-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--fg); font-size: 19px; font-weight: 600; line-height: 1.3; }
+.video-result-info .video-by { margin-top: 6px; display: flex; align-items: center; flex-wrap: wrap; white-space: normal; }
+.card-rating.inline { display: inline-flex; align-items: center; gap: 5px; white-space: pre; }
+.card-rating.inline .stars { font-size: 13px; }
+.video-result-creator { display: inline-block; margin-top: 10px; color: #c8c8d0; font-size: 13px; }
+.video-result-creator:hover { color: var(--fg); }
+.video-result-desc { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.view-toggle { display: inline-flex; border: 1px solid #333; border-radius: var(--radius); overflow: hidden; }
+.view-toggle button { background: var(--bg-2); border: 0; color: var(--muted); padding: 7px 10px; display: grid; place-items: center; cursor: pointer; }
+.view-toggle button.on { background: rgba(255,255,255,.14); color: var(--fg); }
+@media (max-width: 700px) {
+  .video-result { grid-template-columns: 1fr; gap: 10px; }
+  .video-result-title { font-size: 16px; }
+  .video-result-desc { display: none; }
+}

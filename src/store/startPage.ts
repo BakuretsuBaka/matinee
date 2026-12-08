@@ -22,6 +22,8 @@ export function setStartPage(page: StartPage) {
   listeners.forEach((l) => l());
 }
 
+export const getStartPage = () => current;
+
 export const startPath = (page: StartPage) => (page === 'tv' ? '/tv' : '/videos');
 
 export function useStartPage(): StartPage {
