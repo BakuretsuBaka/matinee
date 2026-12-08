@@ -730,3 +730,4 @@ span.yt-pill button { display: inline-flex; align-items: center; gap: 6px; }
 .length-badge { position: absolute; right: 8px; bottom: 8px; padding: 2px 5px; border-radius: 4px; background: rgba(0,0,0,.8); color: #fff; font-size: 12px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; pointer-events: none; }
 .length-badge.empty { width: 1px; height: 1px; padding: 0; background: none; }
 .video-card.compact .length-badge { right: 5px; bottom: 5px; font-size: 11px; }
+.length-badge.parts { display: inline-flex; align-items: center; gap: 4px; }

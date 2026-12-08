@@ -1,23 +1,30 @@
-// Video lengths for the "11:03" badge on thumbnails, like YouTube's.
+// What the corner of a video thumbnail shows, like YouTube: the length ("11:03"), or for an item with
+// several videos (a series, a film in parts) a stack symbol and how many there are.
 //
 // archive.org's search almost never has a length (`runtime` is rarely filled in), so a card that comes on
-// screen asks for the item's file list and takes the length of its first video file. A few at a time, and
-// remembered on this device (lengths don't change).
+// screen asks for the item's file list. A few at a time, and remembered on this device.
 import { useEffect, useRef, useState } from 'react';
-import { getItemFiles } from './archive';
+import { getItemFiles, type ItemFile } from './archive';
 
-const KEY = 'matinee.durations.v1';
+const KEY = 'matinee.durations.v2';
 const MAX_SAVED = 4000;
 const PARALLEL = 4;
-const VIDEO = /\.(mp4|m4v|ogv|mkv|webm|avi|mpe?g|mov|wmv|flv|mpeg4|3gp|ts)$/i;
+const VIDEO = /\.(mp4|m4v|ogv|mkv|webm|avi|mpe?g|mov|wmv|flv|3gp|ts|vob)$/i;
 
-let saved: Record<string, number> = {};
+/** Length of the first video (seconds) and how many separate videos the item holds. */
+export interface VideoLength {
+  sec?: number;
+  parts: number;
+}
+
+let saved: Record<string, [number, number]> = {};
 try {
   saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
 } catch {}
+const fromSaved = (id: string): VideoLength | undefined => (saved[id] ? { sec: saved[id][0] || undefined, parts: saved[id][1] } : undefined);
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
-function remember(id: string, sec: number) {
-  saved[id] = sec;
+function remember(id: string, v: VideoLength) {
+  saved[id] = [v.sec ?? 0, v.parts];
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     const keys = Object.keys(saved);
@@ -48,7 +55,27 @@ export function formatLength(sec: number) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
-const pending = new Map<string, Promise<number | undefined>>();
+/** A file name without folder, extension or encoding suffix: "Film_512kb.mp4" and "Film.avi" are one video. */
+function baseName(name: string) {
+  let b = name.split('/').pop()!.replace(/\.[^.]+$/, '').toLowerCase();
+  for (;;) {
+    const next = b.replace(/[_. -](edit|\d+kb|hq|lq|ia|h264|mpeg4|\d{3,4}p)$/, '');
+    if (next === b) return b;
+    b = next;
+  }
+}
+
+/**
+ * How many separate videos an item holds. Counted from what was uploaded (archive.org's own copies in other
+ * formats don't count), with the same film uploaded in several formats counted once.
+ */
+export function countParts(files: ItemFile[]): number {
+  let names = files.filter((f) => f.source === 'original' && VIDEO.test(f.name)).map((f) => f.name);
+  if (!names.length) names = files.filter((f) => f.source === 'derivative' && VIDEO.test(f.name) && f.original && VIDEO.test(f.original)).map((f) => f.original!);
+  return Math.max(1, new Set(names.map(baseName)).size);
+}
+
+const pending = new Map<string, Promise<VideoLength | undefined>>();
 const queue: (() => void)[] = [];
 let active = 0;
 function slot<T>(fn: () => Promise<T>): Promise<T> {
@@ -67,7 +94,7 @@ function slot<T>(fn: () => Promise<T>): Promise<T> {
   });
 }
 
-function lookUp(id: string): Promise<number | undefined> {
+function lookUp(id: string): Promise<VideoLength | undefined> {
   let p = pending.get(id);
   if (!p) {
     p = slot(() => getItemFiles(id))
@@ -75,9 +102,9 @@ function lookUp(id: string): Promise<number | undefined> {
         const videos = files
           .filter((f) => VIDEO.test(f.name) && parseLength(f.length))
           .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-        const sec = parseLength(videos[0]?.length);
-        if (sec) remember(id, sec);
-        return sec;
+        const v = { sec: parseLength(videos[0]?.length), parts: countParts(files) };
+        if (v.sec || v.parts > 1) remember(id, v);
+        return v;
       })
       .catch(() => undefined);
     pending.set(id, p);
@@ -85,14 +112,15 @@ function lookUp(id: string): Promise<number | undefined> {
   return p;
 }
 
-/** The length of `id`'s video once the returned ref's element has come on screen. */
+/** The item's length / number of videos, once the returned ref's element has come on screen. */
 export function useVideoLength<T extends Element>(id: string, runtime?: string) {
   const ref = useRef<T>(null);
-  const known = saved[id] ?? parseLength(runtime);
-  const [sec, setSec] = useState<number | undefined>(known);
+  const initial = () => fromSaved(id);
+  const [info, setInfo] = useState<VideoLength | undefined>(initial);
   useEffect(() => {
-    setSec(saved[id] ?? parseLength(runtime));
-    if (saved[id] || parseLength(runtime)) return;
+    const known = fromSaved(id);
+    setInfo(known);
+    if (known) return;
     const el = ref.current;
     if (!el) return;
     let alive = true;
@@ -100,7 +128,7 @@ export function useVideoLength<T extends Element>(id: string, runtime?: string) 
       ([e]) => {
         if (!e.isIntersecting) return;
         io.disconnect();
-        lookUp(id).then((s) => alive && s && setSec(s));
+        lookUp(id).then((v) => alive && v && setInfo(v));
       },
       { rootMargin: '300px' },
     );
@@ -109,6 +137,7 @@ export function useVideoLength<T extends Element>(id: string, runtime?: string) 
       alive = false;
       io.disconnect();
     };
-  }, [id, runtime]);
-  return { ref, sec };
+  }, [id]);
+  // search's own runtime, when it has one, while the file list hasn't been read
+  return { ref, info: info ?? (parseLength(runtime) ? { sec: parseLength(runtime), parts: 1 } : undefined) };
 }

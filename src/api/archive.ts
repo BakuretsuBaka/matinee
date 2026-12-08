@@ -153,9 +153,17 @@ export function getItemStats(identifier: string): Promise<ItemStats> {
 }
 
 /** An item's file list only (about half the size of the full metadata): name, format and length. */
-export function getItemFiles(identifier: string): Promise<{ name: string; format?: string; length?: string }[]> {
+export interface ItemFile {
+  name: string;
+  format?: string;
+  length?: string;
+  /** 'original': uploaded; 'derivative': made by archive.org from `original`. */
+  source?: string;
+  original?: string;
+}
+export function getItemFiles(identifier: string): Promise<ItemFile[]> {
   const url = `${IA}/metadata/${encodeURIComponent(identifier)}/files`;
-  return getJson<{ result?: { name: string; format?: string; length?: string }[] }>(url).then((j) => j.result ?? []);
+  return getJson<{ result?: ItemFile[] }>(url).then((j) => j.result ?? []);
 }
 
 /** Escape user input for a free-text Solr query. */
