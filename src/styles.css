@@ -716,9 +716,6 @@ span.yt-pill button { display: inline-flex; align-items: center; gap: 6px; }
 .video-result-creator { display: inline-block; margin-top: 10px; color: #c8c8d0; font-size: 13px; }
 .video-result-creator:hover { color: var(--fg); }
 .video-result-desc { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.view-toggle { display: inline-flex; border: 1px solid #333; border-radius: var(--radius); overflow: hidden; }
-.view-toggle button { background: var(--bg-2); border: 0; color: var(--muted); padding: 7px 10px; display: grid; place-items: center; cursor: pointer; }
-.view-toggle button.on { background: rgba(255,255,255,.14); color: var(--fg); }
 @media (max-width: 700px) {
   .video-result { grid-template-columns: 1fr; gap: 10px; }
   .video-result-title { font-size: 16px; }

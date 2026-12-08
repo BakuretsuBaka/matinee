@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { htmlToText, search, SORT_OPTIONS, textQuery, thumbUrl, type SearchItem, type SortKey } from '../api/archive';
 import { displayTitle } from '../api/titles';
-import InfiniteGrid from '../components/InfiniteGrid';
 import { Stars } from '../components/ItemStats';
 import LengthBadge from '../components/LengthBadge';
 import Icon from '../components/Icon';
@@ -106,41 +105,22 @@ function VideoResults({ query, sort }: { query: string; sort: SortKey }) {
 }
 
 export default function SearchPage() {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const q = params.get('q') ?? '';
-  // searches typed on the For you side show videos (like YouTube); from the TV side, posters
-  const videos = params.get('view') === 'videos';
   const [sort, setSort] = useState<SortKey>('downloads desc');
   const query = textQuery(q);
-  const setView = (v: 'videos' | 'posters') =>
-    setParams((p) => {
-      const next = new URLSearchParams(p);
-      if (v === 'videos') next.set('view', 'videos');
-      else next.delete('view');
-      return next;
-    }, { replace: true });
   return (
-    <main className={`page ${videos ? 'search-videos' : ''}`}>
+    <main className="page search-videos">
       <div className="page-head">
         <h1>{q ? <>Results for “{q}”</> : 'Search'}</h1>
         {query && (
-          <div className="row-actions">
-            <span className="view-toggle" role="radiogroup" aria-label="Show results as">
-              <button type="button" className={videos ? 'on' : ''} aria-checked={videos} role="radio" onClick={() => setView('videos')} title="Videos">
-                <Icon name="list" size={18} />
-              </button>
-              <button type="button" className={videos ? '' : 'on'} aria-checked={!videos} role="radio" onClick={() => setView('posters')} title="Posters">
-                <Icon name="grid" size={18} />
-              </button>
-            </span>
-            <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
-              {SORT_OPTIONS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-            </select>
-          </div>
+          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+            {SORT_OPTIONS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+          </select>
         )}
       </div>
       {query ? (
-        videos ? <VideoResults key={`${query}|${sort}`} query={query} sort={sort} /> : <InfiniteGrid query={query} sort={sort} />
+        <VideoResults key={`${query}|${sort}`} query={query} sort={sort} />
       ) : (
         <div className="empty-state">
           <Icon name="search" size={40} />
