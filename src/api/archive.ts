@@ -152,6 +152,12 @@ export function getItemStats(identifier: string): Promise<ItemStats> {
   });
 }
 
+/** An item's file list only (about half the size of the full metadata): name, format and length. */
+export function getItemFiles(identifier: string): Promise<{ name: string; format?: string; length?: string }[]> {
+  const url = `${IA}/metadata/${encodeURIComponent(identifier)}/files`;
+  return getJson<{ result?: { name: string; format?: string; length?: string }[] }>(url).then((j) => j.result ?? []);
+}
+
 /** Escape user input for a free-text Solr query. */
 export function textQuery(input: string) {
   const cleaned = input.replace(/[\\+\-!(){}[\]^"~*?:/]|&&|\|\|/g, ' ').trim();

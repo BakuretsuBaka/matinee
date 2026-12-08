@@ -13,6 +13,7 @@ import { formatViews, timeAgo } from '../hooks';
 import { interests, isUnwanted, likeBoost, sampleTags, signals, tagQuery, topTags, useInterests } from '../store/interests';
 import Icon from '../components/Icon';
 import { Stars } from '../components/ItemStats';
+import LengthBadge from '../components/LengthBadge';
 
 /** Every video the app can actually play (search() also leaves out restricted items). */
 export const VIDEOS_BASE = `mediatype:movies AND ${PLAYABLE_QUERY}`;
@@ -253,6 +254,7 @@ export function VideoCard({ item, compact = false, track = false }: { item: Sear
     <Link ref={ref} to={`/v/${encodeURIComponent(item.identifier)}`} className={`video-card ${compact ? 'compact' : ''}`} title={item.title}>
       <div className="video-thumb">
         <img src={thumbUrl(item.identifier)} alt="" loading="lazy" />
+        <LengthBadge id={item.identifier} runtime={item.runtime} />
       </div>
       <div className="video-info">
         <div className="video-meta">

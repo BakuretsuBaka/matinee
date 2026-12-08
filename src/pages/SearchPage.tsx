@@ -4,6 +4,7 @@ import { htmlToText, search, SORT_OPTIONS, textQuery, thumbUrl, type SearchItem,
 import { displayTitle } from '../api/titles';
 import InfiniteGrid from '../components/InfiniteGrid';
 import { Stars } from '../components/ItemStats';
+import LengthBadge from '../components/LengthBadge';
 import Icon from '../components/Icon';
 import { formatViews, timeAgo } from '../hooks';
 
@@ -16,6 +17,7 @@ function VideoResult({ item }: { item: SearchItem }) {
     <article className="video-result">
       <Link to={`/v/${encodeURIComponent(item.identifier)}`} className="video-thumb" tabIndex={-1} aria-hidden>
         <img src={thumbUrl(item.identifier)} alt="" loading="lazy" />
+        <LengthBadge id={item.identifier} runtime={item.runtime} />
       </Link>
       <div className="video-result-info">
         <Link to={`/v/${encodeURIComponent(item.identifier)}`} className="video-result-title" title={item.title}>
