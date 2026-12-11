@@ -259,7 +259,7 @@ export function VideoCard({ item, compact = false, track = false }: { item: Sear
       <div className="video-info">
         <div className="video-meta">
           <div className="video-title">{displayTitle(item.title)}</div>
-          {item.creator && <div className="video-by">{item.creator}</div>}
+          {(item.creator || item.publisher) && <div className="video-by">{item.creator || item.publisher}</div>}
           <div className="video-by">
             {formatViews(item.downloads)}
             {item.addeddate ? ` · ${timeAgo(item.addeddate)}` : ''}

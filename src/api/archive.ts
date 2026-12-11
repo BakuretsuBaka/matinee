@@ -19,6 +19,8 @@ export interface SearchItem {
   downloads?: number;
   runtime?: string;
   creator?: string;
+  /** shown in place of the creator when an item has none */
+  publisher?: string;
   addeddate?: string; // ISO time it was uploaded to archive.org
   collection?: string[];
   /** Average of the 1–5 star ratings, when it has any. */
@@ -46,7 +48,7 @@ export const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: 'titleSorter asc', label: 'A–Z' },
 ];
 
-const SEARCH_FIELDS = ['identifier', 'title', 'year', 'description', 'subject', 'downloads', 'runtime', 'creator', 'addeddate', 'collection', 'avg_rating'];
+const SEARCH_FIELDS = ['identifier', 'title', 'year', 'description', 'subject', 'downloads', 'runtime', 'creator', 'publisher', 'addeddate', 'collection', 'avg_rating'];
 
 /** Simple LRU-ish in-memory cache so browsing back and forth doesn't refetch. */
 const cache = new Map<string, Promise<unknown>>();
@@ -86,6 +88,7 @@ function normalizeDoc(d: Record<string, unknown>): SearchItem {
     downloads: d.downloads ? Number(d.downloads) : undefined,
     runtime: first(d.runtime),
     creator: first(d.creator),
+    publisher: first(d.publisher),
     addeddate: first(d.addeddate),
     collection: asArray(d.collection),
     rating: Number(d.avg_rating) > 0 ? Number(d.avg_rating) : undefined,
@@ -226,6 +229,7 @@ export interface ItemDetails {
   date?: string;
   addeddate?: string; // "2015-03-02 12:00:00", when it was uploaded
   creator?: string;
+  publisher?: string;
   runtime?: string;
   subjects: string[];
   collections: string[];
@@ -439,6 +443,7 @@ export function getItem(id: string): Promise<ItemDetails> {
       date,
       addeddate: first(m.addeddate),
       creator: first(m.creator),
+      publisher: first(m.publisher),
       runtime: first(m.runtime),
       subjects: (asArray(m.subject) ?? []).filter(Boolean),
       collections: asArray(m.collection) ?? [],

@@ -14,6 +14,7 @@ const ROWS = 20;
 /** One YouTube-style result: big thumbnail on the left, title, stats, uploader and the start of the description. */
 function VideoResult({ item }: { item: SearchItem }) {
   const text = htmlToText(item.description)?.replace(/\s+/g, ' ').trim();
+  const by = item.creator || item.publisher;
   return (
     <article className="video-result">
       <Link to={`/v/${encodeURIComponent(item.identifier)}`} className="video-thumb" tabIndex={-1} aria-hidden>
@@ -35,10 +36,8 @@ function VideoResult({ item }: { item: SearchItem }) {
           ) : null}
         </div>
         <div className="video-result-who">
-          {item.creator && (
-            <Link className="video-result-creator" to={`/creator/${encodeURIComponent(item.creator)}`}>{item.creator}</Link>
-          )}
-          <UploaderLink id={item.identifier} size={20} label={item.creator ? 'Uploaded by' : undefined} className="video-result-creator sub" />
+          {by && <Link className="video-result-creator" to={`/creator/${encodeURIComponent(by)}`}>{by}</Link>}
+          <UploaderLink id={item.identifier} size={20} label={by ? 'Uploaded by' : undefined} className="video-result-creator sub" />
         </div>
         {text && <p className="video-result-desc">{text}</p>}
       </div>

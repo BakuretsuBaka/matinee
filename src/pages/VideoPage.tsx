@@ -39,6 +39,7 @@ export default function VideoPage() {
   const [copied, setCopied] = useState(false);
 
   const video = item?.videos.find((v) => v.file === params.get('f')) ?? item?.videos[0];
+  const by = item?.creator || item?.publisher;
   const sig = useMemo(() => (item ? signals(item.subjects, item.creator, item.collections) : undefined), [item]);
   // opening a video is an impression too; how long you then watch it is the engagement
   useEffect(() => {
@@ -191,13 +192,13 @@ export default function VideoPage() {
           <div className="yt-channel">
             <div>
               <div className="yt-creator">
-                {item.creator ? <Link to={`/creator/${encodeURIComponent(item.creator)}`}>{item.creator}</Link> : null}
+                {by ? <Link to={`/creator/${encodeURIComponent(by)}`}>{by}</Link> : null}
                 <UploaderLink
                   id={id}
                   size={22}
-                  label={item.creator ? 'Uploaded by' : undefined}
-                  className={item.creator ? 'sub' : ''}
-                  fallback={item.creator ? null : 'Unknown uploader'}
+                  label={by ? 'Uploaded by' : undefined}
+                  className={by ? 'sub' : ''}
+                  fallback={by ? null : 'Unknown uploader'}
                 />
               </div>
               <div className="video-by">

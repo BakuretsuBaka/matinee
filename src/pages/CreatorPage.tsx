@@ -12,7 +12,7 @@ const SORTS: { key: SortKey; label: string }[] = [
 
 export default function CreatorPage() {
   const { name = '' } = useParams();
-  return <ChannelPage title={name} query={`${VIDEOS_BASE} AND creator:${quote(name)}`} />;
+  return <ChannelPage title={name} query={`${VIDEOS_BASE} AND (creator:${quote(name)} OR publisher:${quote(name)})`} />;
 }
 
 /** The videos behind one name, newest or most popular first. `query` is undefined while it's still being worked out. */
