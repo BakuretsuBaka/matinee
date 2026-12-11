@@ -13,6 +13,7 @@ import { formatViews, timeAgo } from '../hooks';
 import { interests, isUnwanted, likeBoost, sampleTags, signals, tagQuery, topTags, useInterests } from '../store/interests';
 import Icon from '../components/Icon';
 import { Stars } from '../components/ItemStats';
+import { UploaderText } from '../components/UploaderLink';
 import LengthBadge from '../components/LengthBadge';
 
 /** Every video the app can actually play (search() also leaves out restricted items). */
@@ -259,7 +260,7 @@ export function VideoCard({ item, compact = false, track = false }: { item: Sear
       <div className="video-info">
         <div className="video-meta">
           <div className="video-title">{displayTitle(item.title)}</div>
-          {(item.creator || item.publisher) && <div className="video-by">{item.creator || item.publisher}</div>}
+          {item.creator || item.publisher ? <div className="video-by">{item.creator || item.publisher}</div> : <UploaderText id={item.identifier} />}
           <div className="video-by">
             {formatViews(item.downloads)}
             {item.addeddate ? ` · ${timeAgo(item.addeddate)}` : ''}
