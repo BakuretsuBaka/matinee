@@ -5,6 +5,7 @@ import { displayTitle } from '../api/titles';
 import InfiniteGrid from '../components/InfiniteGrid';
 import { Stars } from '../components/ItemStats';
 import LengthBadge from '../components/LengthBadge';
+import UploaderLink from '../components/UploaderLink';
 import Icon from '../components/Icon';
 import { formatViews, timeAgo } from '../hooks';
 
@@ -33,9 +34,12 @@ function VideoResult({ item }: { item: SearchItem }) {
             </span>
           ) : null}
         </div>
-        {item.creator && (
-          <Link className="video-result-creator" to={`/creator/${encodeURIComponent(item.creator)}`}>{item.creator}</Link>
-        )}
+        <UploaderLink
+          id={item.identifier}
+          size={24}
+          className="video-result-creator"
+          fallback={item.creator ? <Link className="video-result-creator" to={`/creator/${encodeURIComponent(item.creator)}`}>{item.creator}</Link> : null}
+        />
         {text && <p className="video-result-desc">{text}</p>}
       </div>
     </article>

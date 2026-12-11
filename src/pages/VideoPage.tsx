@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { getItem, itemPageUrl, search, subtitleText, thumbUrl } from '../api/archive';
 import { displayTitle } from '../api/titles';
 import { Comments } from '../components/CommentsPanel';
+import UploaderLink from '../components/UploaderLink';
 import { useReviews } from '../api/reviews';
 import { formatDuration, formatViews, timeAgo, useAsync } from '../hooks';
 import { interests, isUnwanted, signals, useInterests, useWatchTime, type Reaction } from '../store/interests';
@@ -190,7 +191,10 @@ export default function VideoPage() {
           <div className="yt-channel">
             <div>
               <div className="yt-creator">
-                {item.creator ? <Link to={`/creator/${encodeURIComponent(item.creator)}`}>{item.creator}</Link> : 'Unknown uploader'}
+                <UploaderLink
+                  id={id}
+                  fallback={item.creator ? <Link to={`/creator/${encodeURIComponent(item.creator)}`}>{item.creator}</Link> : 'Unknown uploader'}
+                />
               </div>
               <div className="video-by">
                 {views != null ? formatViews(views) : ''}

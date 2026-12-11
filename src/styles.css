@@ -731,3 +731,10 @@ span.yt-pill button { display: inline-flex; align-items: center; gap: 6px; }
 .length-badge.empty { width: 1px; height: 1px; padding: 0; background: none; }
 .video-card.compact .length-badge { right: 5px; bottom: 5px; font-size: 11px; }
 .length-badge.parts { display: inline-flex; align-items: center; gap: 4px; }
+
+/* uploader: screen name with their profile picture when they have one */
+.uploader-link { display: inline-flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; min-width: 0; }
+.uploader-link:hover span { text-decoration: underline; }
+.uploader-avatar { flex: none; border-radius: 50%; object-fit: cover; background: var(--surface, #1c1c24); }
+.video-result-creator.uploader-link { display: inline-flex; gap: 8px; }
+.creator-head .uploader-avatar { width: 72px; height: 72px; }

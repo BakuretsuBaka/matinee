@@ -8,7 +8,7 @@
 
 import { getPrefs } from '../store/prefs';
 
-const IA = 'https://archive.org';
+export const IA = 'https://archive.org';
 
 export interface SearchItem {
   identifier: string;
@@ -62,11 +62,11 @@ function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return p;
 }
 
-function getJson<T>(url: string): Promise<T> {
+export function getJson<T>(url: string): Promise<T> {
   if (window.native) return window.native.getJson(url) as Promise<T>;
   return fetch(url).then((r) => r.json()); // plain-browser fallback (search endpoint has CORS)
 }
-function getText(url: string): Promise<string> {
+export function getText(url: string): Promise<string> {
   if (window.native) return window.native.getText(url);
   return fetch(url).then((r) => r.text());
 }
