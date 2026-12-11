@@ -49,6 +49,10 @@ Runs on macOS (Intel + Apple Silicon), Windows, Linux and **Android**.
 - **Tor** (desktop, Settings → Privacy): route all of Matinee's traffic through a Tor SOCKS proxy on your computer
   (the `tor` service or Tor Browser; Matinee doesn't bundle Tor), optionally reaching archive.org through its
   onion address. It fails closed if Tor isn't running, and BitTorrent is turned off while it's on.
+- **Playlists, queue, autoplay and loop**: make playlists from the ⋯ menu on any video (or "Add to" on its page) and
+  play them in order from Playlists; "Play next" / "Add to queue" line videos up ahead of everything else. When a
+  video ends, a 5-second countdown starts the next one (queue first, then your playlist, then a suggestion; Autoplay
+  can be switched off in Settings → Playback). Loop repeats the video, or the whole playlist. Kept on this computer.
 - **Discord Rich Presence** (desktop, Settings → Discord, off by default): shows "Watching Matinee" on your Discord
   profile with the title, uploader, a progress bar and a link to the item on archive.org, and clears when you stop.
   Optionally hides the title ("Watching a video"). Needs the Discord app running; never active while Tor is on.
@@ -166,6 +170,7 @@ a Developer ID certificate.
 | ffmpeg conversion, track probing, subtitle export | `electron/transcode.cjs` |
 | archive.org sign-in, comments and favourites | `electron/account.cjs` |
 | Uploading videos to archive.org (S3 API) | `electron/upload.cjs`, `src/pages/UploadPage.tsx` |
+| Playlists, play queue, loop | `src/store/playlists.ts`, `src/store/playback.ts`, `src/pages/PlaylistsPage.tsx`, `src/components/AddToMenu.tsx` |
 | Discord Rich Presence | `electron/presence.cjs`, `electron/discord-ipc.cjs`, `src/api/presence.ts` |
 | Tor / proxy settings, onion address | `electron/network.cjs` |
 | Auto-updater | `electron/updater.cjs` |

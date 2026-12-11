@@ -19,7 +19,12 @@ import { useCaptionTrack, useSubtitleCues, useTracks, type FileSub } from '../ap
 import Icon from '../components/Icon';
 import { openExternal } from '../platform';
 import { nativePlayer } from '../android/native';
-import { getPrefs } from '../store/prefs';
+import { getPrefs, setPref, usePrefs } from '../store/prefs';
+import AddToMenu from '../components/AddToMenu';
+import NextUpOverlay from '../components/NextUpOverlay';
+import { playback, markPlayed, useLoop, wasPlayed } from '../store/playback';
+import { playlists, usePlaylistStore, watchUrl, type QueueItem } from '../store/playlists';
+import type { SearchItem } from '../api/archive';
 import ItemStats from '../components/ItemStats';
 
 export default function VideoPage() {
@@ -63,6 +68,83 @@ export default function VideoPage() {
   useWatchTime(ref, sig, src);
   const presence = useMemo(() => (item ? { id, title: displayTitle(item.title), by } : undefined), [id, item, by]);
   usePresence(ref, presence, converted, src);
+
+  // ---- what plays next: later parts of this item, the queue, the playlist you're in, then (with Autoplay) a suggestion ----
+  const listId = params.get('list') ?? undefined;
+  const liParam = Number(params.get('li'));
+  const list = usePlaylistStore((s) => (listId ? s.lists[listId] : undefined));
+  const queue = usePlaylistStore((s) => s.queue);
+  const loop = useLoop();
+  const autoplay = usePrefs().autoplay !== false;
+  const upNext = useUpNextItems(id, item?.creator, item?.subjects);
+  const [upcoming, setUpcoming] = useState<NextVideo>();
+  // where you are in the playlist (a queued video played in between keeps the place it interrupted)
+  const listPos = !list ? -1 : list.items[liParam]?.identifier === id ? liParam : list.items.findIndex((i) => i.identifier === id) >= 0 ? list.items.findIndex((i) => i.identifier === id) : Number.isInteger(liParam) ? liParam : -1;
+
+  /** `auto`: asked because the video ended (then suggestions only follow when Autoplay is on). */
+  const nextVideo = (auto: boolean): NextVideo | undefined => {
+    const ctx = list ? { list: list.id, li: listPos } : undefined;
+    if (item && video) {
+      const i = item.videos.indexOf(video);
+      const part = i >= 0 ? item.videos[i + 1] : undefined;
+      if (part) {
+        const q = new URLSearchParams(ctx ? { list: ctx.list, li: String(ctx.li) } : {});
+        q.set('f', part.file);
+        return { id, title: part.title, href: `/v/${encodeURIComponent(id)}?${q}`, why: 'Next part', part: true };
+      }
+    }
+    const q = queue.find((i) => i.identifier !== id);
+    if (q) return { id: q.identifier, title: q.title, href: watchUrl(q.identifier, ctx), why: 'Next in your queue', fromQueue: true };
+    if (list) {
+      const at = listPos + 1;
+      const pick = (n: number, why: string): NextVideo | undefined => {
+        const it = list.items[n];
+        return it && { id: it.identifier, title: it.title, href: watchUrl(it.identifier, { list: list.id, li: n }), why };
+      };
+      if (at < list.items.length) return pick(at, `Next in ${list.name}`);
+      return loop === 'all' && list.items.length ? pick(0, `${list.name} starts over`) : undefined;
+    }
+    if (auto && !autoplay) return undefined;
+    const s = upNext.data?.id === id ? upNext.data.items.find((i) => !wasPlayed(i.identifier)) : undefined;
+    return s && { id: s.identifier, title: s.title, href: watchUrl(s.identifier), why: 'Up next' };
+  };
+  const goNext = (n: NextVideo) => {
+    if (n.fromQueue) playlists.unqueue(n.id);
+    setUpcoming(undefined);
+    navigate(n.href, n.part ? { replace: true } : undefined);
+  };
+  const latest = useRef({ loop, nextVideo, converted });
+  latest.current = { loop, nextVideo, converted };
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onEnded = () => {
+      const { loop, nextVideo, converted } = latest.current;
+      // the converter's stream can stop short of the real end
+      if (converted.active && converted.duration && converted.offset + el.currentTime < converted.duration - 5) return;
+      if (loop === 'one') {
+        if (converted.active) converted.seek(0);
+        else {
+          el.currentTime = 0;
+          void el.play();
+        }
+        return;
+      }
+      setUpcoming(nextVideo(true));
+    };
+    el.addEventListener('ended', onEnded);
+    return () => el.removeEventListener('ended', onEnded);
+  }, [src, id]);
+  useEffect(() => {
+    setUpcoming(undefined);
+    markPlayed(id);
+  }, [id, video?.file]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    // "loop this video" ends with the video; "loop the playlist" needs a playlist
+    const l = playback.loop();
+    if (l === 'one' || (l === 'all' && !listId)) playback.setLoop('off');
+  }, [id, listId]);
+  const cycleLoop = () => playback.setLoop(loop === 'off' ? 'one' : loop === 'one' && list ? 'all' : 'off');
 
   // Android: formats the WebView can't play (or a video that fails in it), and the dubs / subtitles of an
   // uploaded original, play in the native (Media3) player
@@ -181,6 +263,7 @@ export default function VideoPage() {
                 onError={nativePlayer ? () => setWebFailed('This video can’t be played here.') : undefined}
                 ref={ref} key={src} src={src} className={converted.active ? 'converted' : undefined} poster={thumbUrl(id)} controls autoPlay playsInline />
               {converted.active && <ConvertedBar videoRef={ref} converted={converted} />}
+              {upcoming && <NextUpOverlay id={upcoming.id} title={upcoming.title} why={upcoming.why} onPlay={() => goNext(upcoming)} onCancel={() => setUpcoming(undefined)} />}
             </>
           ) : (
             <div className="yt-noplay">
@@ -219,6 +302,24 @@ export default function VideoPage() {
             <button className="yt-pill" onClick={() => library.toggleMyList({ identifier: id, title: item.title, year: item.year })}>
               <Icon name="bookmark" filled={inList} /> {inList ? 'Saved' : 'Save'}
             </button>
+            <AddToMenu className="yt-pill" title="Play next, add to the queue or to a playlist" item={{ identifier: id, title: item.title, creator: by }}>
+              <Icon name="playlistAdd" /> Add to
+            </AddToMenu>
+            <button
+              className={`yt-pill ${loop !== 'off' ? 'on' : ''}`}
+              onClick={cycleLoop}
+              title={loop === 'off' ? 'Loop this video' : loop === 'one' ? (list ? 'Looping this video: click to loop the playlist' : 'Looping this video: click to stop') : 'Looping the playlist: click to stop'}
+            >
+              <Icon name={loop === 'one' ? 'loopOne' : 'loop'} /> {loop === 'off' ? 'Loop' : loop === 'one' ? 'Looping video' : 'Looping playlist'}
+            </button>
+            {(() => {
+              const n = nextVideo(false);
+              return n ? (
+                <button className="yt-pill" onClick={() => goNext(n)} title={`${n.why}: ${displayTitle(n.title)}`}>
+                  <Icon name="skipNext" /> Next
+                </button>
+              ) : null;
+            })()}
             {nativePlayer && video?.source ? (
               <button className="yt-pill" onClick={() => void playNative(true)} title="Play the original in the Android player, with its audio tracks and subtitles">
                 <Icon name="captions" /> Dub & subtitles
@@ -265,15 +366,28 @@ export default function VideoPage() {
       </div>
 
       <aside className="yt-side">
-        <UpNext id={id} creator={item.creator} subjects={item.subjects} />
+        <UpNext id={id} suggestions={upNext} list={list} listPos={listPos} queue={queue} autoplay={autoplay} />
       </aside>
     </main>
   );
 }
 
+interface NextVideo {
+  id: string;
+  title: string;
+  href: string;
+  /** shown on the countdown: "Next in your queue", "Up next"… */
+  why: string;
+  fromQueue?: boolean;
+  /** another part of the same item (replaces the page's address instead of adding to history) */
+  part?: boolean;
+}
+
 /** Same uploader first, then videos sharing its tags. */
-function UpNext({ id, creator, subjects }: { id: string; creator?: string; subjects: string[] }) {
-  const { data, loading } = useAsync(async () => {
+function useUpNextItems(id: string, creator: string | undefined, subjects: string[] | undefined) {
+  const ready = !!subjects;
+  return useAsync(async (): Promise<{ id: string; items: SearchItem[] }> => {
+    if (!subjects) return { id, items: [] };
     const not = `AND -identifier:${quote(id)}`;
     const tags = subjects.slice(0, 4).map(quote).join(' OR ');
     const [same, related] = await Promise.all([
@@ -283,15 +397,86 @@ function UpNext({ id, creator, subjects }: { id: string; creator?: string; subje
       !creator && !tags ? search({ query: VIDEOS_BASE, sort: 'week desc', rows: 20 }) : undefined,
     ]).then(([a, b, c]) => [a?.items ?? [], [...(b?.items ?? []), ...(c?.items ?? [])]]);
     const seen = new Set<string>();
-    return [...same, ...related].filter((i) => {
+    const items = [...same, ...related].filter((i) => {
       if (seen.has(i.identifier) || isUnwanted(i.identifier, signals(i.subject, i.creator, i.collection))) return false;
       seen.add(i.identifier);
       return true;
     });
-  }, [id]);
+    return { id, items };
+  }, [id, ready]);
+}
+
+function MiniRow({ item, to, current, onOpen, onRemove }: { item: QueueItem; to: string; current?: boolean; onOpen?: () => void; onRemove?: () => void }) {
+  return (
+    <div className={`mini-row ${current ? 'current' : ''}`}>
+      <Link to={to} onClick={onOpen} className="mini-link" title={item.title}>
+        <span className="mini-thumb"><img src={thumbUrl(item.identifier)} alt="" loading="lazy" />{current && <Icon name="play" size={16} />}</span>
+        <span className="mini-text">
+          <span className="mini-title">{displayTitle(item.title)}</span>
+          {item.creator && <span className="video-by">{item.creator}</span>}
+        </span>
+      </Link>
+      {onRemove && (
+        <button className="icon-btn" title="Remove" aria-label="Remove" onClick={onRemove}><Icon name="close" size={16} /></button>
+      )}
+    </div>
+  );
+}
+
+function UpNext({
+  id,
+  suggestions,
+  list,
+  listPos,
+  queue,
+  autoplay,
+}: {
+  id: string;
+  suggestions: { data?: { id: string; items: SearchItem[] }; loading: boolean };
+  list?: { id: string; name: string; items: QueueItem[] };
+  listPos: number;
+  queue: QueueItem[];
+  autoplay: boolean;
+}) {
+  const data = suggestions.data?.id === id ? suggestions.data.items : undefined;
+  const loading = suggestions.loading && !data;
   return (
     <>
-      <h2 className="yt-side-head">Up next</h2>
+      {list && (
+        <section className="side-section">
+          <div className="side-section-head">
+            <Link to={`/playlist/${list.id}`}>{list.name}</Link>
+            <em>{listPos >= 0 ? `${listPos + 1} / ` : ''}{list.items.length}</em>
+          </div>
+          {list.items.map((it, i) => (
+            <MiniRow key={it.identifier} item={it} current={i === listPos} to={watchUrl(it.identifier, { list: list.id, li: i })} />
+          ))}
+        </section>
+      )}
+      {queue.length > 0 && (
+        <section className="side-section">
+          <div className="side-section-head">
+            <span>Queue</span>
+            <button className="link" onClick={() => playlists.clearQueue()}>Clear</button>
+          </div>
+          {queue.map((q) => (
+            <MiniRow
+              key={q.identifier}
+              item={q}
+              to={watchUrl(q.identifier, list ? { list: list.id, li: listPos } : undefined)}
+              onOpen={() => playlists.unqueue(q.identifier)}
+              onRemove={() => playlists.unqueue(q.identifier)}
+            />
+          ))}
+        </section>
+      )}
+      <div className="yt-side-top">
+        <h2 className="yt-side-head">Up next</h2>
+        <label className="autoplay-switch" title="When a video ends, play the next suggestion (queued videos and playlists always continue)">
+          Autoplay
+          <input type="checkbox" className="toggle" checked={autoplay} onChange={(e) => setPref('autoplay', e.target.checked)} />
+        </label>
+      </div>
       {loading && Array.from({ length: 6 }, (_, i) => <div key={i} className="video-card compact"><div className="video-thumb skeleton" /></div>)}
       {data?.map((it) => <VideoCard key={it.identifier} item={it} compact />)}
       {data?.length === 0 && <p className="setting-hint">Nothing related found.</p>}

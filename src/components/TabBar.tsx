@@ -16,6 +16,7 @@ export default function TabBar() {
         <div className="browse-sheet" onClick={() => setBrowse(false)}>
           <div className="browse-sheet-body" onClick={(e) => e.stopPropagation()} role="menu">
             <div className="browse-sheet-head">Browse</div>
+            <Link role="menuitem" to="/playlists">Playlists</Link>
             {downloadsApi && <Link role="menuitem" to="/downloads">Downloads</Link>}
             {CHANNELS.map((c) => (
               <Link key={c.slug} role="menuitem" to={`/browse/${c.slug}`}>{c.title}</Link>

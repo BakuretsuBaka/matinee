@@ -15,6 +15,8 @@ import Icon from '../components/Icon';
 import { Stars } from '../components/ItemStats';
 import { UploaderText } from '../components/UploaderLink';
 import LengthBadge from '../components/LengthBadge';
+import AddToMenu from '../components/AddToMenu';
+import { usePlaylistStore } from '../store/playlists';
 
 /** Every video the app can actually play (search() also leaves out restricted items). */
 export const VIDEOS_BASE = `mediatype:movies AND ${PLAYABLE_QUERY}`;
@@ -101,6 +103,7 @@ export default function VideosPage() {
 function Guide({ tags }: { tags: { key: string; label: string }[] }) {
   const saved = useLibrary((s) => Object.keys(s.myList).length);
   const watching = useLibrary((s) => Object.keys(s.progress).length);
+  const playlistCount = Object.keys(usePlaylistStore((s) => s.lists)).length;
   return (
     <nav className="yt-guide">
       <NavLink to="/videos" end><Icon name="sparkle" size={20} />For you</NavLink>
@@ -109,6 +112,7 @@ function Guide({ tags }: { tags: { key: string; label: string }[] }) {
       <hr />
       <div className="yt-guide-head">You</div>
       <NavLink to="/my-list"><Icon name="bookmark" size={20} />Saved{saved ? <em>{saved}</em> : null}</NavLink>
+      <NavLink to="/playlists"><Icon name="list" size={20} />Playlists{playlistCount ? <em>{playlistCount}</em> : null}</NavLink>
       <NavLink to="/history"><Icon name="history" size={20} />History</NavLink>
       <Link to="/tv"><Icon name="play" size={20} />Continue watching{watching ? <em>{watching}</em> : null}</Link>
       <NavLink to="/settings"><Icon name="settings" size={20} />Settings</NavLink>
@@ -225,7 +229,7 @@ export function VideoGrid({ load, feed = false }: { load: (page: number) => Prom
   );
 }
 
-export function VideoCard({ item, compact = false, track = false }: { item: SearchItem; compact?: boolean; track?: boolean }) {
+export function VideoCard({ item, compact = false, track = false, href }: { item: SearchItem; compact?: boolean; track?: boolean; href?: string }) {
   const ref = useRef<HTMLAnchorElement>(null);
   // a card that stayed (mostly) on screen for a second counts as a light impression: scrolling past
   // things without opening them slowly teaches the feed what you don't go for
@@ -252,10 +256,11 @@ export function VideoCard({ item, compact = false, track = false }: { item: Sear
     };
   }, [track, item]);
   return (
-    <Link ref={ref} to={`/v/${encodeURIComponent(item.identifier)}`} className={`video-card ${compact ? 'compact' : ''}`} title={item.title}>
+    <Link ref={ref} to={href ?? `/v/${encodeURIComponent(item.identifier)}`} className={`video-card ${compact ? 'compact' : ''}`} title={item.title}>
       <div className="video-thumb">
         <img src={thumbUrl(item.identifier)} alt="" loading="lazy" />
         <LengthBadge id={item.identifier} runtime={item.runtime} />
+        <AddToMenu className="card-more" item={{ identifier: item.identifier, title: item.title, creator: item.creator || item.publisher }} />
       </div>
       <div className="video-info">
         <div className="video-meta">

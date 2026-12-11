@@ -14,10 +14,12 @@ export interface Prefs {
   syncFavorites?: boolean;
   /** 10-foot UI for TVs: bigger everything, moved around with arrow keys / remote / gamepad. */
   tvMode?: boolean;
+  /** When a video ends, play the next suggestion (queued items and playlists always continue). Default on. */
+  autoplay?: boolean;
 }
 
 const KEY = 'matinee.prefs.v1';
-const DEFAULTS: Prefs = { hideMature: true, keepHistory: true };
+const DEFAULTS: Prefs = { hideMature: true, keepHistory: true, autoplay: true };
 const listeners = new Set<() => void>();
 
 let current: Prefs = (() => {

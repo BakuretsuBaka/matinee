@@ -72,6 +72,23 @@ const paths = {
     </>
   ),
   wifiOff: <path d="M4 4l16 16M8.5 16a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4-2.4M19 12.5a10 10 0 0 0-3.2-2.1M2 9a15 15 0 0 1 4.3-2.7M22 9a15 15 0 0 0-11-3.9M12 19.5v.01" />,
+  loop: <path d="M17 2.5l3 3-3 3M20 5.5H8a4 4 0 0 0-4 4V11M7 21.5l-3-3 3-3M4 18.5h12a4 4 0 0 0 4-4V13" />,
+  loopOne: (
+    <>
+      <path d="M17 2.5l3 3-3 3M20 5.5H8a4 4 0 0 0-4 4V11M7 21.5l-3-3 3-3M4 18.5h12a4 4 0 0 0 4-4V13" />
+      <path d="M10.5 10.2l1.5-1v6.3" />
+    </>
+  ),
+  skipNext: <path d="M6 5.5v13l9.5-6.5zM18.5 5.5v13" />,
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.3" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.3" fill="currentColor" />
+      <circle cx="19" cy="12" r="1.3" fill="currentColor" />
+    </>
+  ),
+  playlistAdd: <path d="M4 6.5h11M4 11h11M4 15.5h6M18 13v7M14.5 16.5h7" />,
+  trash: <path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2h9.2L17.5 7" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

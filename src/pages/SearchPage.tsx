@@ -6,6 +6,7 @@ import InfiniteGrid from '../components/InfiniteGrid';
 import { Stars } from '../components/ItemStats';
 import LengthBadge from '../components/LengthBadge';
 import UploaderLink from '../components/UploaderLink';
+import AddToMenu from '../components/AddToMenu';
 import Icon from '../components/Icon';
 import { formatViews, timeAgo } from '../hooks';
 
@@ -20,6 +21,7 @@ function VideoResult({ item }: { item: SearchItem }) {
       <Link to={`/v/${encodeURIComponent(item.identifier)}`} className="video-thumb" tabIndex={-1} aria-hidden>
         <img src={thumbUrl(item.identifier)} alt="" loading="lazy" />
         <LengthBadge id={item.identifier} runtime={item.runtime} />
+        <AddToMenu className="card-more" item={{ identifier: item.identifier, title: item.title, creator: by }} />
       </Link>
       <div className="video-result-info">
         <Link to={`/v/${encodeURIComponent(item.identifier)}`} className="video-result-title" title={item.title}>

@@ -19,6 +19,7 @@ import ShortsPage from './pages/ShortsPage';
 import VideosPage from './pages/VideosPage';
 import HistoryPage from './pages/HistoryPage';
 import UploaderPage from './pages/UploaderPage';
+import PlaylistsPage, { PlaylistPage } from './pages/PlaylistsPage';
 import CreatorPage from './pages/CreatorPage';
 import VideoPage from './pages/VideoPage';
 import UploadPage from './pages/UploadPage';
@@ -50,7 +51,7 @@ export default function App() {
   useEffect(() => {
     const section = SECTION_TITLES.find(([re]) => re.test(pathname))?.[1];
     if (section) document.title = `${section} · Matinee`;
-    else if (!/^\/(title|v|watch|creator|uploader)\//.test(pathname)) document.title = 'Matinee';
+    else if (!/^\/(title|v|watch|creator|uploader|playlist)\//.test(pathname)) document.title = 'Matinee';
   }, [pathname]);
 
   return (
@@ -75,6 +76,8 @@ export default function App() {
             <Route path="/videos" element={<VideosPage />} />
             <Route path="/v/:id" element={<VideoPage />} />
             <Route path="/history" element={<HistoryPage />} />
+            <Route path="/playlists" element={<PlaylistsPage />} />
+            <Route path="/playlist/:id" element={<PlaylistPage />} />
             <Route path="/creator/:name" element={<CreatorPage />} />
             <Route path="/uploader/:handle" element={<UploaderPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />

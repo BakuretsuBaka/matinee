@@ -87,6 +87,26 @@ function TvCard() {
   );
 }
 
+/** What happens when a video ends. */
+function PlaybackCard() {
+  const prefs = usePrefs();
+  return (
+    <section className="settings-card">
+      <h2>Playback</h2>
+      <label className="setting-row">
+        <div>
+          <div className="setting-label">Autoplay</div>
+          <div className="setting-hint">
+            When a video ends, play the next suggestion after a short countdown (you can cancel it). Videos you queued
+            with “Play next” and the playlist you’re playing always continue, whatever this says.
+          </div>
+        </div>
+        <input type="checkbox" className="toggle" checked={prefs.autoplay !== false} onChange={(e) => setPref('autoplay', e.target.checked)} />
+      </label>
+    </section>
+  );
+}
+
 /** Show what's playing on your Discord profile (desktop app). */
 function DiscordCard() {
   const [p, setP] = useState<PresenceSettings>();
@@ -434,6 +454,7 @@ export default function SettingsPage() {
       </section>
 
       <ContentCard />
+      <PlaybackCard />
       <PrivacyCard />
       <DiscordCard />
       <TvCard />
