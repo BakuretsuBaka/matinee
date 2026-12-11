@@ -738,3 +738,8 @@ span.yt-pill button { display: inline-flex; align-items: center; gap: 6px; }
 .uploader-avatar { flex: none; border-radius: 50%; object-fit: cover; background: var(--surface, #1c1c24); }
 .video-result-creator.uploader-link { display: inline-flex; gap: 8px; }
 .creator-head .uploader-avatar { width: 72px; height: 72px; }
+.uploader-link em { font-style: normal; color: var(--muted); }
+.uploader-link.sub { font-size: 13px; gap: 6px; color: var(--muted); }
+.yt-creator { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.video-result-who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 10px; }
+.video-result-who .video-result-creator { margin-top: 0; }

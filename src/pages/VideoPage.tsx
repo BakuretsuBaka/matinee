@@ -191,9 +191,13 @@ export default function VideoPage() {
           <div className="yt-channel">
             <div>
               <div className="yt-creator">
+                {item.creator ? <Link to={`/creator/${encodeURIComponent(item.creator)}`}>{item.creator}</Link> : null}
                 <UploaderLink
                   id={id}
-                  fallback={item.creator ? <Link to={`/creator/${encodeURIComponent(item.creator)}`}>{item.creator}</Link> : 'Unknown uploader'}
+                  size={22}
+                  label={item.creator ? 'Uploaded by' : undefined}
+                  className={item.creator ? 'sub' : ''}
+                  fallback={item.creator ? null : 'Unknown uploader'}
                 />
               </div>
               <div className="video-by">

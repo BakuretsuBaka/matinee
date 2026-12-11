@@ -22,11 +22,12 @@ export function Avatar({ src, size = 36 }: { src?: string; size?: number }) {
 }
 
 /** The uploader of an item (screen name, and their picture when they have one), linking to their videos. */
-export default function UploaderLink({ id, size = 36, className = '', fallback }: { id: string; size?: number; className?: string; fallback?: React.ReactNode }) {
+export default function UploaderLink({ id, size = 36, className = '', fallback, label }: { id: string; size?: number; className?: string; fallback?: React.ReactNode; label?: string }) {
   const u = useUploader(id);
   if (!u) return <>{fallback}</>;
   return (
     <Link className={`uploader-link ${className}`} to={`/uploader/${encodeURIComponent(u.handle)}?v=${encodeURIComponent(id)}`}>
+      {label && <em>{label}</em>}
       <Avatar src={u.avatar} size={size} />
       <span>{u.name}</span>
     </Link>

@@ -34,12 +34,12 @@ function VideoResult({ item }: { item: SearchItem }) {
             </span>
           ) : null}
         </div>
-        <UploaderLink
-          id={item.identifier}
-          size={24}
-          className="video-result-creator"
-          fallback={item.creator ? <Link className="video-result-creator" to={`/creator/${encodeURIComponent(item.creator)}`}>{item.creator}</Link> : null}
-        />
+        <div className="video-result-who">
+          {item.creator && (
+            <Link className="video-result-creator" to={`/creator/${encodeURIComponent(item.creator)}`}>{item.creator}</Link>
+          )}
+          <UploaderLink id={item.identifier} size={20} label={item.creator ? 'Uploaded by' : undefined} className="video-result-creator sub" />
+        </div>
         {text && <p className="video-result-desc">{text}</p>}
       </div>
     </article>
