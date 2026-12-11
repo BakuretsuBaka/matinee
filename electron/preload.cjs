@@ -72,5 +72,11 @@ contextBridge.exposeInMainWorld('native', {
     set: (patch) => ipcRenderer.invoke('network:set', patch),
     test: () => ipcRenderer.invoke('network:test'),
   },
+  presence: {
+    get: () => ipcRenderer.invoke('presence:get'),
+    set: (patch) => ipcRenderer.invoke('presence:set', patch),
+    update: (state) => ipcRenderer.invoke('presence:update', state),
+    clear: () => ipcRenderer.invoke('presence:clear'),
+  },
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
 });

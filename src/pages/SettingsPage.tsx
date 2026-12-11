@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useEffect } from 'react';
-import type { NetworkSettings, UpdateStatus } from '../global';
+import type { NetworkSettings, PresenceSettings, UpdateStatus } from '../global';
 import { artworkCacheStats, clearArtworkCache } from '../api/artwork';
 import { useUpdateStatus } from '../updates';
 import { formatBytes, useDownloads } from '../api/downloads';
@@ -82,6 +82,41 @@ function TvCard() {
           </div>
         </div>
         <input type="checkbox" className="toggle" checked={prefs.tvMode ?? auto} onChange={(e) => setPref('tvMode', e.target.checked)} />
+      </label>
+    </section>
+  );
+}
+
+/** Show what's playing on your Discord profile (desktop app). */
+function DiscordCard() {
+  const [p, setP] = useState<PresenceSettings>();
+  useEffect(() => {
+    window.native?.presence?.get().then(setP, () => undefined);
+  }, []);
+  if (!window.native?.presence || !p) return null;
+  const change = (patch: Partial<Pick<PresenceSettings, 'enabled' | 'hideTitle'>>) =>
+    window.native!.presence.set(patch).then(setP, () => undefined);
+  return (
+    <section className="settings-card">
+      <h2>Discord</h2>
+      <label className="setting-row">
+        <div>
+          <div className="setting-label">Show what I’m watching on Discord</div>
+          <div className="setting-hint">
+            While a video plays, your Discord profile says “Watching Matinee” with its title, uploader, a progress bar
+            and a link to it on archive.org, and clears when you stop. Needs the Discord app running on this computer.
+            Anyone who can see your Discord activity can see it.
+            {p.torBlocked && ' Switched off while Tor is on.'}
+          </div>
+        </div>
+        <input type="checkbox" className="toggle" checked={p.enabled} onChange={(e) => change({ enabled: e.target.checked })} />
+      </label>
+      <label className={`setting-row sub ${p.enabled ? '' : 'disabled'}`}>
+        <div>
+          <div className="setting-label">Hide the title</div>
+          <div className="setting-hint">Only say “Watching a video”, without what it is.</div>
+        </div>
+        <input type="checkbox" className="toggle" checked={p.hideTitle} disabled={!p.enabled} onChange={(e) => change({ hideTitle: e.target.checked })} />
       </label>
     </section>
   );
@@ -400,6 +435,7 @@ export default function SettingsPage() {
 
       <ContentCard />
       <PrivacyCard />
+      <DiscordCard />
       <TvCard />
 
       <section className="settings-card">

@@ -41,6 +41,24 @@ export interface DownloadRequest {
   video: { file: string; title: string; durationSec?: number; sizeBytes?: number; subtitles: { file: string; label: string; lang?: string }[] };
 }
 
+export interface PresenceSettings {
+  /** Show what's playing on your Discord profile. */
+  enabled: boolean;
+  /** Say only "Watching a video": no title, uploader, picture or link. */
+  hideTitle: boolean;
+  /** Tor is on, which keeps this off. */
+  torBlocked: boolean;
+}
+export interface PresenceState {
+  id: string;
+  title: string;
+  by?: string;
+  /** seconds into the video, and its length (0 when unknown) */
+  pos: number;
+  dur: number;
+  playing: boolean;
+}
+
 export interface NetworkSettings {
   /** Send everything through a Tor SOCKS proxy on this computer. */
   tor: boolean;
@@ -175,6 +193,12 @@ declare global {
         get: () => Promise<NetworkSettings>;
         set: (patch: Partial<Pick<NetworkSettings, 'tor' | 'socks' | 'onion'>>) => Promise<NetworkSettings>;
         test: () => Promise<{ tor?: boolean; onion?: boolean; error?: string }>;
+      };
+      presence: {
+        get: () => Promise<PresenceSettings>;
+        set: (patch: Partial<Pick<PresenceSettings, 'enabled' | 'hideTitle'>>) => Promise<PresenceSettings>;
+        update: (state: PresenceState) => Promise<void>;
+        clear: () => Promise<void>;
       };
       openExternal: (url: string) => Promise<void>;
     };

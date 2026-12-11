@@ -8,6 +8,7 @@ const { initAccount } = require('./account.cjs');
 const { initTranscode } = require('./transcode.cjs');
 const { initNetwork } = require('./network.cjs');
 const { initUpload } = require('./upload.cjs');
+const { initPresence, shutdownPresence } = require('./presence.cjs');
 
 const ALLOWED_HOSTS = /(^|\.)archive\.org$/;
 
@@ -150,6 +151,7 @@ app.whenReady().then(async () => {
   initAccount();
   initTranscode();
   initUpload();
+  initPresence();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
@@ -160,6 +162,7 @@ app.on('before-quit', (e) => {
   if (shuttingDown) return;
   shuttingDown = true;
   e.preventDefault();
+  shutdownPresence();
   Promise.race([shutdownDownloads(), new Promise((r) => setTimeout(r, 3000))]).finally(() => app.quit());
 });
 

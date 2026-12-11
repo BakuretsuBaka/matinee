@@ -7,6 +7,7 @@ import { displayTitle } from '../api/titles';
 import { Comments } from '../components/CommentsPanel';
 import UploaderLink from '../components/UploaderLink';
 import { useReviews } from '../api/reviews';
+import { usePresence } from '../api/presence';
 import { formatDuration, formatViews, timeAgo, useAsync } from '../hooks';
 import { interests, isUnwanted, signals, useInterests, useWatchTime, type Reaction } from '../store/interests';
 import { library, useLibrary } from '../store/library';
@@ -60,6 +61,8 @@ export default function VideoPage() {
   const cues = useSubtitleCues(tracks.sub, fileSubs, converted);
   useCaptionTrack(ref, cues, converted.offset, src, JSON.stringify(tracks.sub));
   useWatchTime(ref, sig, src);
+  const presence = useMemo(() => (item ? { id, title: displayTitle(item.title), by } : undefined), [id, item, by]);
+  usePresence(ref, presence, converted, src);
 
   // Android: formats the WebView can't play (or a video that fails in it), and the dubs / subtitles of an
   // uploaded original, play in the native (Media3) player

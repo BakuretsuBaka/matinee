@@ -9,6 +9,7 @@ import { library } from '../store/library';
 import { displayTitle } from '../api/titles';
 import { signals, useWatchTime } from '../store/interests';
 import { useConverted } from '../api/transcode';
+import { usePresence } from '../api/presence';
 import ConvertedBar from '../components/ConvertedBar';
 import TrackMenu from '../components/TrackMenu';
 import { useCaptionTrack, useSubtitleCues, useTracks, type FileSub } from '../api/tracks';
@@ -261,6 +262,8 @@ export default function WatchPage() {
 
   // On-device recommendations (opt-in): credit playing time to this item's tags.
   useWatchTime(videoRef, item && signals(item.subjects, item.creator, item.collections), src);
+  const presence = useMemo(() => (item ? { id: item.identifier, title: displayTitle(item.title), by: item.creator || item.publisher } : undefined), [item]);
+  usePresence(videoRef, presence, converted, src);
 
   // Keyboard shortcuts (when the <video> itself doesn't have focus).
   useEffect(() => {

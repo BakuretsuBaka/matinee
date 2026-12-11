@@ -49,6 +49,9 @@ Runs on macOS (Intel + Apple Silicon), Windows, Linux and **Android**.
 - **Tor** (desktop, Settings → Privacy): route all of Matinee's traffic through a Tor SOCKS proxy on your computer
   (the `tor` service or Tor Browser; Matinee doesn't bundle Tor), optionally reaching archive.org through its
   onion address. It fails closed if Tor isn't running, and BitTorrent is turned off while it's on.
+- **Discord Rich Presence** (desktop, Settings → Discord, off by default): shows "Watching Matinee" on your Discord
+  profile with the title, uploader, a progress bar and a link to the item on archive.org, and clears when you stop.
+  Optionally hides the title ("Watching a video"). Needs the Discord app running; never active while Tor is on.
 - **Favourites sync** (desktop, when signed in): My List and your archive.org "Favorites" list are kept the
   same both ways; Matinee leaves books, audio and other non-video favourites alone. Can be turned off in Settings.
 - **Mature filter**, on by default: keeps porn and similar spam out of feeds, search and suggestions
@@ -163,6 +166,7 @@ a Developer ID certificate.
 | ffmpeg conversion, track probing, subtitle export | `electron/transcode.cjs` |
 | archive.org sign-in, comments and favourites | `electron/account.cjs` |
 | Uploading videos to archive.org (S3 API) | `electron/upload.cjs`, `src/pages/UploadPage.tsx` |
+| Discord Rich Presence | `electron/presence.cjs`, `electron/discord-ipc.cjs`, `src/api/presence.ts` |
 | Tor / proxy settings, onion address | `electron/network.cjs` |
 | Auto-updater | `electron/updater.cjs` |
 
