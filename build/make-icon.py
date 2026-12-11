@@ -1,7 +1,8 @@
-"""Generates the Matinee app icon: a gold "M" inside a lit cinema marquee.
+"""Builds every Matinee app icon from build/icon-source.png (the museum-with-a-play-button artwork).
 
-Writes build/icon.png (Windows/Linux, near full-bleed) and build/icon.icns
-(macOS, on Apple's icon grid with a drop shadow). Needs Pillow; the .icns step
+Writes build/icon.png (Windows/Linux, near full-bleed), build/icon.icns (macOS, on Apple's icon grid with a
+drop shadow) and the Android launcher icons (legacy square + round, and the adaptive foreground). The source
+is a rounded square on pure black; the black around it becomes transparent. Needs Pillow; the .icns step
 needs macOS (iconutil).
 
     python3 -m pip install Pillow && python3 build/make-icon.py
@@ -10,113 +11,87 @@ import os
 import shutil
 import subprocess
 import tempfile
+from collections import deque
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SS = 4  # supersampling factor for smooth edges
+RES = os.path.join(HERE, "..", "android", "app", "src", "main", "res")
 SIZE = 1024
-GOLD_HI = (250, 216, 130)
-GOLD_LO = (214, 146, 44)
-BULB = (255, 214, 120)
 
 
-def vgradient(w, h, top, bottom):
-    g = Image.new("RGB", (1, h))
-    for y in range(h):
-        t = y / max(h - 1, 1)
-        g.putpixel((0, y), tuple(round(a + (b - a) * t) for a, b in zip(top, bottom)))
-    return g.resize((w, h))
+def squircle():
+    """The artwork's rounded square, cropped square, with transparent corners."""
+    src = Image.open(os.path.join(HERE, "icon-source.png")).convert("RGB")
+    w, h = src.size
+    px = src.load()
+    # the black outside the shape is connected to the corners: flood it
+    outside = bytearray(w * h)
+    q = deque([(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)])
+    while q:
+        x, y = q.popleft()
+        if x < 0 or y < 0 or x >= w or y >= h or outside[y * w + x] or max(px[x, y]) > 2:
+            continue
+        outside[y * w + x] = 1
+        q.extend(((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
+    mask = Image.new("L", (w, h))
+    mask.putdata([0 if o else 255 for o in outside])
+    mask = mask.filter(ImageFilter.MinFilter(7)).filter(ImageFilter.MaxFilter(7))  # drop stray specks of dust
+    mask = mask.filter(ImageFilter.GaussianBlur(1.2))  # soften the stair-steps
+    box = mask.point(lambda a: 255 if a > 127 else 0).getbbox()
+    side = max(box[2] - box[0], box[3] - box[1])
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    crop = (round(cx - side / 2), round(cy - side / 2), round(cx + side / 2), round(cy + side / 2))
+    out = src.convert("RGBA")
+    out.putalpha(mask)
+    return out.crop(crop)
 
 
-def rrect_mask(size, box, radius):
-    m = Image.new("L", size, 0)
-    ImageDraw.Draw(m).rounded_rectangle(box, radius=radius, fill=255)
-    return m
-
-
-def render(x0, y0, side, radius, shadow):
-    S = SIZE * SS
-    s = lambda v: round(v * SS)
-    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    box = (s(x0), s(y0), s(x0 + side), s(y0 + side))
-
+def on_canvas(art, side, offset, shadow=False):
+    img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
     if shadow:
-        sh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-        ImageDraw.Draw(sh).rounded_rectangle(
-            (box[0], box[1] + s(14), box[2], box[3] + s(14)), radius=s(radius), fill=(0, 0, 0, 110))
-        img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(s(18))))
+        sh = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+        m = art.resize((side, side), Image.LANCZOS).getchannel("A").point(lambda a: a * 110 // 255)
+        sh.paste((0, 0, 0, 255), (offset, offset + 14), m)
+        img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(18)))
+    img.alpha_composite(art.resize((side, side), Image.LANCZOS), (offset, offset))
+    return img
 
-    shape = rrect_mask((S, S), box, s(radius))
 
-    # background: dark gradient with a warm spotlight in the middle
-    bg = vgradient(S, S, (38, 36, 48), (10, 10, 14)).convert("RGBA")
-    glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    cx, cy, r = s(x0 + side / 2), s(y0 + side * 0.5), s(side * 0.42)
-    ImageDraw.Draw(glow).ellipse((cx - r, cy - r, cx + r, cy + r), fill=(232, 176, 74, 70))
-    bg.alpha_composite(glow.filter(ImageFilter.GaussianBlur(s(side * 0.16))))
+def glyph(art):
+    """Just the white building and play button, on transparent: Android's adaptive-icon foreground."""
+    g = Image.new("RGBA", art.size, (250, 250, 250, 0))
+    a = art.convert("RGB").point(lambda v: max(0, min(255, (v - 60) * 255 // 130))).split()[0]
+    g.putalpha(ImageChops.multiply(a, art.getchannel("A")))
+    return g
 
-    layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    layer.paste(bg, mask=shape)
 
-    # marquee bulbs around the edge, with a soft halo
-    inset = side * 0.085
-    bx0, by0, bx1, by1 = x0 + inset, y0 + inset, x0 + side - inset, y0 + side - inset
-    n = 9  # bulbs per side (corners shared)
-    pts = set()
-    for i in range(n):
-        t = i / (n - 1)
-        pts |= {(bx0 + (bx1 - bx0) * t, by0), (bx0 + (bx1 - bx0) * t, by1),
-                (bx0, by0 + (by1 - by0) * t), (bx1, by0 + (by1 - by0) * t)}
-    br = side * 0.021
-    halo = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    bulbs = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    hd, bd = ImageDraw.Draw(halo), ImageDraw.Draw(bulbs)
-    for px, py in pts:
-        hr = br * 2.2
-        hd.ellipse((s(px - hr), s(py - hr), s(px + hr), s(py + hr)), fill=BULB + (120,))
-        bd.ellipse((s(px - br), s(py - br), s(px + br), s(py + br)), fill=BULB + (255,))
-        cr = br * 0.45
-        bd.ellipse((s(px - cr - br * 0.2), s(py - cr - br * 0.2), s(px + cr - br * 0.2), s(py + cr - br * 0.2)),
-                   fill=(255, 246, 220, 255))
-    layer.alpha_composite(halo.filter(ImageFilter.GaussianBlur(s(br * 1.1))))
-    layer.alpha_composite(bulbs)
-
-    # inner sign panel with a thin gold rule
-    pin = side * 0.16
-    pbox = (s(x0 + pin), s(y0 + pin), s(x0 + side - pin), s(y0 + side - pin))
-    d = ImageDraw.Draw(layer)
-    d.rounded_rectangle(pbox, radius=s(side * 0.07), fill=(14, 14, 19, 235),
-                        outline=GOLD_LO + (255,), width=s(side * 0.008))
-
-    # the M, gold gradient
-    mw, mh = side * 0.42, side * 0.34
-    mx, my = x0 + (side - mw) / 2, y0 + (side - mh) / 2
-    shape_uv = [(0, 1), (0, 0), (.2, 0), (.5, .48), (.8, 0), (1, 0), (1, 1), (.8, 1),
-                (.8, .36), (.57, .72), (.43, .72), (.2, .36), (.2, 1)]
-    poly = [(s(mx + u * mw), s(my + v * mh)) for u, v in shape_uv]
-    mmask = Image.new("L", (S, S), 0)
-    ImageDraw.Draw(mmask).polygon(poly, fill=255)
-    gold = vgradient(S, S, GOLD_HI, GOLD_LO)
-    # subtle glow under the letter
-    mglow = Image.new("RGBA", (S, S), GOLD_LO + (0,))
-    mglow.putalpha(mmask.point(lambda a: a * 0.55))
-    layer.alpha_composite(mglow.filter(ImageFilter.GaussianBlur(s(side * 0.03))))
-    layer.paste(gold, mask=mmask)
-
-    # clip everything to the icon shape
-    a = ImageChops.multiply(layer.getchannel("A"), shape)
-    layer.putalpha(a)
-    img.alpha_composite(layer)
-    return img.resize((SIZE, SIZE), Image.LANCZOS)
+def android(art):
+    dens = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+    g = glyph(art)
+    for name, px in dens.items():
+        d = os.path.join(RES, f"mipmap-{name}")
+        art.resize((px, px), Image.LANCZOS).save(os.path.join(d, "ic_launcher.png"))
+        rnd = Image.new("RGBA", (px * 4, px * 4), (0, 0, 0, 0))
+        circle = Image.new("L", rnd.size, 0)
+        ImageDraw.Draw(circle).ellipse((0, 0, rnd.size[0] - 1, rnd.size[1] - 1), fill=255)
+        rnd.paste(art.resize(rnd.size, Image.LANCZOS), mask=circle)
+        rnd.resize((px, px), Image.LANCZOS).save(os.path.join(d, "ic_launcher_round.png"))
+        # adaptive foreground: 108dp canvas, launchers show the middle 72dp, so the artwork's width maps to 72dp
+        full = round(px * 108 / 48)
+        inner = round(full * 72 / 108)
+        fg = Image.new("RGBA", (full, full), (0, 0, 0, 0))
+        fg.alpha_composite(g.resize((inner, inner), Image.LANCZOS), ((full - inner) // 2, (full - inner) // 2))
+        fg.save(os.path.join(d, "ic_launcher_foreground.png"))
 
 
 def main():
+    art = squircle()
     # Windows / Linux: almost full-bleed rounded square
-    render(24, 24, 976, 190, shadow=False).save(os.path.join(HERE, "icon.png"))
+    on_canvas(art, 976, 24).save(os.path.join(HERE, "icon.png"))
 
     # macOS: Apple's grid (824px shape centred on 1024, with shadow)
-    mac = render(100, 100, 824, 185, shadow=True)
+    mac = on_canvas(art, 824, 100, shadow=True)
     if shutil.which("iconutil"):
         with tempfile.TemporaryDirectory() as tmp:
             iset = os.path.join(tmp, "icon.iconset")
@@ -129,7 +104,8 @@ def main():
             subprocess.run(["iconutil", "-c", "icns", iset, "-o", os.path.join(HERE, "icon.icns")], check=True)
     else:
         print("iconutil not found (not on macOS?): skipped icon.icns")
-    mac.save(os.path.join(HERE, "icon-mac-preview.png")) if os.environ.get("PREVIEW") else None
+
+    android(art)
 
 
 if __name__ == "__main__":
