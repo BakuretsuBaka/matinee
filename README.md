@@ -1,3 +1,5 @@
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-bakubaka-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/bakubaka)
+
 # Matinee
 
 A streaming-style app (Electron + React + TypeScript) for browsing and watching the public-domain films,
