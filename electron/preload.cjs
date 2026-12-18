@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('native', {
     setSettings: (patch) => ipcRenderer.invoke('downloads:settings', patch),
     chooseFolder: () => ipcRenderer.invoke('downloads:chooseFolder'),
     openFolder: () => ipcRenderer.invoke('downloads:openFolder'),
+    reveal: (key) => ipcRenderer.invoke('downloads:reveal', key),
     readSubtitle: (key, i) => ipcRenderer.invoke('downloads:readSubtitle', key, i),
     streamStop: (identifier) => ipcRenderer.invoke('downloads:streamStop', identifier),
     onChange: (cb) => {

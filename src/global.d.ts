@@ -165,6 +165,8 @@ declare global {
         setSettings: (patch: Partial<Pick<DownloadSettings, 'torrentMode' | 'seed'>>) => Promise<DownloadSettings>;
         chooseFolder: () => Promise<DownloadSettings>;
         openFolder: () => Promise<string>;
+        /** Show one download's file in the system file manager (desktop only). */
+        reveal?: (key: string) => Promise<boolean>;
         readSubtitle: (key: string, index: number) => Promise<string>;
         streamStop: (identifier: string) => Promise<void>;
         onChange: (cb: (s: DownloadState) => void) => () => void;

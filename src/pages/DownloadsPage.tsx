@@ -50,6 +50,11 @@ function Row({ r }: { r: DownloadRecord }) {
       </div>
       <div className="dl-actions">
         {r.status === 'done' && <Link className="btn primary small" to={watch}><Icon name="play" size={16} /> Play</Link>}
+        {!isAndroid && d.reveal && (
+          <button className="btn ghost small" onClick={() => d.reveal!(r.key)} title="Show this file in your file manager">
+            {navigator.platform.startsWith('Mac') ? 'Show in Finder' : 'Show in folder'}
+          </button>
+        )}
         {(r.status === 'downloading' || r.status === 'queued') && !isAndroid && (
           <button className="btn ghost small" onClick={() => d.pause(r.key)}>Pause</button>
         )}

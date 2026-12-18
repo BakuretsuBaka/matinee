@@ -671,6 +671,17 @@ function initDownloads() {
     fs.mkdirSync(settings.downloadDir, { recursive: true });
     return shell.openPath(settings.downloadDir);
   });
+  // reveal one finished (or partial) download in Finder / Explorer / the file manager
+  ipcMain.handle('downloads:reveal', (_e, key) => {
+    const rec = index[String(key)];
+    if (!rec) return false;
+    const file = absPath(rec);
+    if (fs.existsSync(file)) shell.showItemInFolder(file);
+    else if (fs.existsSync(file + '.part')) shell.showItemInFolder(file + '.part');
+    else if (fs.existsSync(path.dirname(file))) shell.openPath(path.dirname(file));
+    else return false;
+    return true;
+  });
   ipcMain.handle('downloads:streamStop', (_e, identifier) => stopStream(String(identifier)));
   ipcMain.handle('downloads:readSubtitle', (_e, key, i) => {
     const rec = index[key];
