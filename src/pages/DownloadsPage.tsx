@@ -17,7 +17,7 @@ function statusLine(r: DownloadRecord) {
       if (!r.received) return r.method === 'torrent' ? 'Finding peers…' : 'Connecting to archive.org…';
       return `${pct}% · ${formatBytes(r.received)} of ${formatBytes(r.sizeBytes)}${r.speed ? ` · ${formatBytes(r.speed)}/s` : ''}${via}`;
     case 'queued':
-      return 'Waiting for a free slot (2 at a time)…';
+      return 'Waiting for a free slot…';
     case 'paused':
       return `Paused at ${pct}%`;
     case 'error':

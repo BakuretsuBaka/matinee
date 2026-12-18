@@ -17,7 +17,7 @@ const { transcodeResponse, framePath } = require('./transcode.cjs');
 const { torOn, onChange: onNetworkChange } = require('./network.cjs');
 
 const IA = 'https://archive.org';
-const MAX_ACTIVE = 2;
+const MAX_HTTP = 6; // direct downloads at once (archive.org throttles a single client that opens many); BitTorrent isn't capped
 const STALL_MS = 90_000; // torrent with no progress for this long counts as failed (lets "prefer" fall back)
 const t0 = Date.now();
 const debug = (...a) => process.env.MATINEE_DEBUG && console.log(`[dl +${((Date.now() - t0) / 1000).toFixed(1)}s]`, ...a);
@@ -110,10 +110,18 @@ function listState() {
 
 const active = new Map(); // key → AbortController
 
+const methodOrder = () => (torrentMode() === 'prefer' ? ['torrent', 'http'] : torrentMode() === 'fallback' ? ['http', 'torrent'] : ['http']);
+
 function pump() {
+  let http = [...active.keys()].filter((k) => index[k]?.method !== 'torrent').length;
   for (const rec of Object.values(index).sort((a, b) => a.addedAt - b.addedAt)) {
-    if (active.size >= MAX_ACTIVE) break;
-    if (rec.status === 'queued' && !active.has(rec.key)) run(rec);
+    if (rec.status !== 'queued' || active.has(rec.key)) continue;
+    // only direct downloads wait for a slot; one that starts as a torrent goes straight away
+    if (methodOrder()[0] === 'http') {
+      if (http >= MAX_HTTP) continue;
+      http++;
+    }
+    run(rec);
   }
 }
 
@@ -123,7 +131,7 @@ async function run(rec) {
   rec.status = 'downloading';
   delete rec.error;
   emit();
-  const order = torrentMode() === 'prefer' ? ['torrent', 'http'] : torrentMode() === 'fallback' ? ['http', 'torrent'] : ['http'];
+  const order = methodOrder();
   let lastErr;
   try {
     for (const method of order) {
