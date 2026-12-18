@@ -56,7 +56,12 @@ export const torrentStreamUrl = (identifier: string, file: string) =>
 export const localPosterUrl = (identifier: string) => `matinee-media://poster/${encodeURIComponent(identifier)}`;
 
 export async function startDownload(item: ItemDetails, video: Video) {
-  const art = await getArtwork({ identifier: item.identifier, title: item.title, year: item.year, imdbId: item.imdbId }).catch(() => null);
+  // Artwork is only a nicer poster: never make the download wait on that lookup (it can be slow when nothing is
+  // cached). Past 700 ms we go without, and the desktop app falls back to archive.org's own thumbnail.
+  const art = await Promise.race([
+    getArtwork({ identifier: item.identifier, title: item.title, year: item.year, imdbId: item.imdbId }).catch(() => null),
+    new Promise<null>((r) => setTimeout(() => r(null), 700)),
+  ]);
   const req: DownloadRequest = {
     identifier: item.identifier,
     itemTitle: item.title,

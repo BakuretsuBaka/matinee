@@ -14,9 +14,10 @@ function statusLine(r: DownloadRecord) {
     case 'done':
       return [formatBytes(r.sizeBytes), formatDuration(r.durationSec)].filter(Boolean).join(' · ');
     case 'downloading':
+      if (!r.received) return r.method === 'torrent' ? 'Finding peers…' : 'Connecting to archive.org…';
       return `${pct}% · ${formatBytes(r.received)} of ${formatBytes(r.sizeBytes)}${r.speed ? ` · ${formatBytes(r.speed)}/s` : ''}${via}`;
     case 'queued':
-      return 'Waiting…';
+      return 'Waiting for a free slot (2 at a time)…';
     case 'paused':
       return `Paused at ${pct}%`;
     case 'error':
