@@ -69,7 +69,7 @@ Runs on macOS (Intel + Apple Silicon), Windows, Linux and **Android**.
   progress in the notifications) into the app's own folder; Downloads is in the Browse menu.
 - Optional **BitTorrent** in Settings (off / fallback / prefer), using the `.torrent` archive.org publishes for
   each item (archive.org's servers are web seeds, so it works without other peers), plus **Seed downloaded
-  files**. Torrents download sequentially, so a partial download plays from the start.
+  files**. Downloads fetch pieces in any order (fastest); only streaming over BitTorrent reads them in order.
 - **Streaming fallback:** with BitTorrent on, if streaming from archive.org fails or stalls for 20 s the player
   switches to the same file over BitTorrent.
 

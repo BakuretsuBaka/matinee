@@ -261,15 +261,15 @@ async function torrentFile(identifier) {
 }
 
 /** Get (or add) the torrent for an item. Files land in <root>/<identifier>/… (the torrent's name). */
-function getTorrent(identifier, root) {
+function getTorrent(identifier, root, { sequential = false } = {}) {
   if (!torrents.has(identifier)) {
     const p = (async () => {
       const client = await getClient();
       const buf = await torrentFile(identifier);
       return new Promise((resolve, reject) => {
-        // Sequential: pieces arrive in order, so a partly downloaded film plays from the start, and
-        // streamed playback reads ahead of the playhead (seeks get priority automatically).
-        const t = client.add(buf, { path: root, deselect: true, strategy: 'sequential' });
+        // Streaming asks for sequential pieces (playback reads ahead of the playhead; seeks get priority
+        // automatically). Plain downloads use rarest-first, which is faster and healthier for the swarm.
+        const t = client.add(buf, { path: root, deselect: true, strategy: sequential ? 'sequential' : 'rarest' });
         t.once('ready', () => resolve(t));
         t.once('error', reject);
       });
@@ -584,7 +584,7 @@ async function serveTorrentStream(identifier, file, request) {
   if (torrentMode() === 'off') return new Response('BitTorrent is off', { status: 403 });
   if (!SAFE_ID.test(identifier)) return new Response('Bad identifier', { status: 400 });
   streaming.add(identifier);
-  const t = await getTorrent(identifier, streamRoot());
+  const t = await getTorrent(identifier, streamRoot(), { sequential: true });
   const f = t.files.find((x) => x.path.replace(/\\/g, '/') === `${t.name}/${safeRel(file)}`);
   if (!f) return new Response('File is not in the torrent', { status: 404 });
   f.select();
