@@ -548,7 +548,7 @@ export default function SettingsPage() {
             <div>
               <div className="setting-label">Seed downloaded files</div>
               <div className="setting-hint">
-                Share finished downloads with other BitTorrent users while Matinee is open. (A video you only stream is shared just while it's playing, then dropped.) Uses some upload bandwidth.
+                Share finished downloads with other BitTorrent users while Matinee is open. (A video you only stream is shared just while it's playing, then dropped. With this off, nothing is uploaded, streaming included.) Uses some upload bandwidth.
                 {dl?.seeding.active &&
                   ` Seeding ${dl.seeding.items} item${dl.seeding.items === 1 ? '' : 's'}, ${formatBytes(dl.seeding.uploaded)} shared so far.`}
               </div>

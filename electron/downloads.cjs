@@ -223,6 +223,10 @@ async function httpDownload(rec, signal) {
 // ---------- BitTorrent ----------
 
 let clientPromise;
+/** "Seed downloaded files" off means we don't share at all, streaming included: upload is held to 1 B/s. */
+function limitUpload(client) {
+  client.throttleUpload(settings.seed ? -1 : 1);
+}
 function getClient() {
   if (!clientPromise) {
     clientPromise = (async () => {
@@ -237,6 +241,7 @@ function getClient() {
       const { default: WebTorrent } = await import('webtorrent');
       const client = new WebTorrent({ natUpnp: settings.seed, natPmp: settings.seed });
       client.on('error', (e) => console.warn('[torrent]', e.message));
+      limitUpload(client);
       return client;
     })();
   }
@@ -531,6 +536,7 @@ async function updateSettings(patch) {
   if (patch.torrentMode && ['off', 'fallback', 'prefer'].includes(patch.torrentMode)) settings.torrentMode = patch.torrentMode;
   if (typeof patch.seed === 'boolean') settings.seed = patch.seed;
   writeJson(userFile('downloads-settings.json'), settings);
+  if (clientPromise) clientPromise.then(limitUpload).catch(() => {});
   if (!before && shouldSeed()) startSeeding();
   if (before && !shouldSeed()) stopSeeding();
   emit();
